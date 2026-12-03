@@ -253,7 +253,12 @@ export function KitchenBoard() {
       setOrders((prev) => prev.map((entry) => (entry.id === data.id ? data : entry)));
       if (action.target === 'corriere') {
         const receipt = data.whatsapp.filter((entry) => entry.kind === 'dispatch').at(-1);
-        if (receipt?.status === 'sent') {
+        if (receipt?.status === 'sent' && receipt.provider === 'console') {
+          showToast(
+            'warn',
+            `Ordine ${data.id} al corriere. Messaggio pronto (console): usa “WhatsApp manuale” per inviarlo davvero.`
+          );
+        } else if (receipt?.status === 'sent') {
           showToast('ok', `Ordine ${data.id} al corriere · WhatsApp inviato (ETA ${data.etaMinutes} min).`);
         } else {
           showToast(

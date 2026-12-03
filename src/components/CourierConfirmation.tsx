@@ -89,7 +89,7 @@ export function CourierConfirmation({
   const progressPct = PROGRESS[order.stageIndex] ?? 8;
   const currentStage = STAGE_DETAILS[order.stageIndex] ?? STAGE_DETAILS[0];
   const dispatchReceipt = order.whatsapp.find(
-    (receipt) => receipt.kind === 'dispatch' && receipt.status === 'sent'
+    (receipt) => receipt.kind === 'dispatch' && receipt.status === 'sent' && receipt.provider !== 'console'
   );
 
   const etaLabel =
