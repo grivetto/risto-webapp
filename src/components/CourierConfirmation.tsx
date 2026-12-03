@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { Bike, Check, CheckCircle2, FastForward, MapPin, PlusCircle, RotateCcw } from 'lucide-react';
+import { Bike, Check, CheckCircle2, Clock, MapPin, PlusCircle, RotateCcw } from 'lucide-react';
 import type { ConfirmedOrder } from '../types';
 import { formatEuro } from '../utils/format';
 
@@ -8,25 +7,29 @@ interface CourierConfirmationProps {
   loading: boolean;
   errorMessage: string;
   onRetry: () => void;
-  onAdvanceStage: () => Promise<void>;
   onStartNewOrder: () => void;
 }
 
 const STAGE_DETAILS = [
   {
     key: 'confermato',
-    title: 'Comanda accettata',
-    desc: 'Ordine ricevuto dal banco di Via Michele Lessona 41/C.',
+    title: 'Ordine ricevuto',
+    desc: 'La comanda è arrivata al banco di Via Michele Lessona 41/C.',
   },
   {
-    key: 'forno',
-    title: 'Forno e spiedo',
-    desc: 'Pizze e kebab in cottura espressa sul momento.',
+    key: 'in_cucina',
+    title: 'In cucina',
+    desc: 'La cucina ha preso in carico il tuo ordine e sta preparando tutto.',
+  },
+  {
+    key: 'pronto',
+    title: 'Piatto pronto',
+    desc: 'Tutto pronto e imbustato: il corriere sta ritirando la borsa termica.',
   },
   {
     key: 'corriere',
-    title: 'Corriere in arrivo',
-    desc: 'Borsa termica sigillata in viaggio verso casa tua.',
+    title: 'In consegna',
+    desc: 'Il corriere è in strada verso di te. Ti abbiamo inviato l’orario su WhatsApp.',
   },
   {
     key: 'consegnato',
@@ -35,21 +38,28 @@ const STAGE_DETAILS = [
   },
 ];
 
+const PROGRESS = [8, 32, 58, 82, 100];
+
+function formatClock(iso: string): string {
+  return new Intl.DateTimeFormat('it-IT', {
+    timeZone: 'Europe/Rome',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(iso));
+}
+
 export function CourierConfirmation({
   order,
   loading,
   errorMessage,
   onRetry,
-  onAdvanceStage,
   onStartNewOrder,
 }: CourierConfirmationProps) {
-  const [advancing, setAdvancing] = useState(false);
-
   if (loading) {
     return (
       <section aria-busy="true" aria-label="Caricamento stato consegna">
         <div className="state-card">
-          <h2>Sincronizzazione col corriere…</h2>
+          <h2>Sincronizzazione con la cucina…</h2>
           <p>Stiamo recuperando i dettagli aggiornati della comanda.</p>
         </div>
       </section>
@@ -76,14 +86,18 @@ export function CourierConfirmation({
     );
   }
 
-  const progressPct = [12, 44, 78, 100][order.stageIndex] ?? 12;
-  const remainingMinutes = [order.estimatedMinutes, 20, 8, 0][order.stageIndex] ?? 25;
+  const progressPct = PROGRESS[order.stageIndex] ?? 8;
+  const currentStage = STAGE_DETAILS[order.stageIndex] ?? STAGE_DETAILS[0];
+  const dispatchReceipt = order.whatsapp.find(
+    (receipt) => receipt.kind === 'dispatch' && receipt.status === 'sent'
+  );
 
-  const handleStepForward = async () => {
-    setAdvancing(true);
-    await onAdvanceStage();
-    setAdvancing(false);
-  };
+  const etaLabel =
+    order.stage === 'consegnato'
+      ? 'Consegnato'
+      : order.etaAt && order.etaMinutes
+        ? `Arrivo stimato: ${formatClock(order.etaAt)} · ${order.etaMinutes} min`
+        : `Consegna stimata: 25 – 35 min`;
 
   return (
     <section aria-labelledby="confirm-main-head">
@@ -96,14 +110,15 @@ export function CourierConfirmation({
             <h1 id="confirm-main-head">
               {order.stage === 'consegnato'
                 ? `Ordine ${order.id} consegnato!`
-                : `Ordine ${order.id} confermato · Il corriere ${order.courier.firstName} ti porterà il cibo`}
+                : `Ordine ${order.id} confermato · ${currentStage.title}`}
             </h1>
             <p>{order.payment.statusLabel}</p>
           </div>
         </div>
 
         <span className="eta-pill">
-          {remainingMinutes === 0 ? 'Consegnato ora' : `Arrivo stimato: ${remainingMinutes} min`}
+          <Clock width={15} height={15} aria-hidden="true" />
+          {etaLabel}
         </span>
       </div>
 
@@ -116,18 +131,6 @@ export function CourierConfirmation({
                 Da {order.originAddress} a {order.customer.streetAddress}, {order.customer.zone}
               </p>
             </div>
-
-            {order.stageIndex < 3 && (
-              <button
-                type="button"
-                className="btn btn--soft"
-                disabled={advancing}
-                onClick={handleStepForward}
-              >
-                <FastForward width={15} height={15} aria-hidden="true" />
-                <span>{advancing ? 'Avanzamento…' : 'Simula passo corriere'}</span>
-              </button>
-            )}
           </div>
 
           <ol className="timeline-steps" aria-label="Fasi della consegna">
@@ -185,6 +188,16 @@ export function CourierConfirmation({
             </div>
           </div>
 
+          {dispatchReceipt && (
+            <div className="whatsapp-status" role="status">
+              <CheckCircle2 width={17} height={17} aria-hidden="true" />
+              <span>
+                Ti abbiamo inviato un WhatsApp con l’orario di arrivo alle{' '}
+                {formatClock(dispatchReceipt.at)}.
+              </span>
+            </div>
+          )}
+
           <div className="courier-info-grid">
             <div className="info-tile">
               <div className="info-tile__label">Corriere incaricato</div>
@@ -202,7 +215,7 @@ export function CourierConfirmation({
                 {order.customer.name} ({order.customer.doorbell})
               </div>
               <p style={{ marginTop: '4px', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
-                Tel. {order.customer.phone} · {order.customer.deliverySlot}
+                WhatsApp {order.customer.phone} · {order.customer.deliverySlot}
               </p>
             </div>
           </div>
@@ -222,7 +235,7 @@ export function CourierConfirmation({
                   Q.tà
                 </th>
                 <th scope="col" className="cell-num">
-                   Subtotale
+                  Subtotale
                 </th>
               </tr>
             </thead>
@@ -250,7 +263,7 @@ export function CourierConfirmation({
               </tr>
               <tr>
                 <td>
-                  <strong>Totale pagato</strong>
+                  <strong>Totale ordine</strong>
                 </td>
                 <td className="cell-num" />
                 <td className="cell-num">

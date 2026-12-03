@@ -39,6 +39,9 @@ const server = http.createServer(async (req, res) => {
     if (handledApi) return;
 
     const parsed = new URL(req.url || '/', 'http://localhost');
+    if (parsed.pathname === '/cucina' || parsed.pathname.startsWith('/api/kitchen')) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    }
     const safeRelPath = decodeURIComponent(parsed.pathname).replace(/^\/+/, '');
     const candidatePath = path.resolve(DIST_DIR, safeRelPath);
 

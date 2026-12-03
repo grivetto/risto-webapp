@@ -3,6 +3,7 @@
 /dist-server
 /.hallmark
 /.git
+/.test-data
 /data
 *.log
 *.tsbuildinfo

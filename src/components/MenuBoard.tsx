@@ -13,7 +13,13 @@ interface MenuBoardProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
   trayItems: TrayItem[];
-  onAddToTray: (item: MenuItem, selectedChoices: string[], extraPrice: number, kitchenNote: string) => void;
+  onAddToTray: (
+    item: MenuItem,
+    selectedChoices: string[],
+    selectedOptionIds: string[],
+    extraPrice: number,
+    kitchenNote: string
+  ) => void;
 }
 
 function getDefaultSelections(groups?: OptionGroup[]): Record<string, string[]> {
@@ -33,9 +39,10 @@ function getDefaultSelections(groups?: OptionGroup[]): Record<string, string[]> 
 function resolveSelections(
   groups: OptionGroup[] | undefined,
   selections: Record<string, string[]>
-): { labels: string[]; extraPrice: number } {
-  if (!groups) return { labels: [], extraPrice: 0 };
+): { labels: string[]; optionIds: string[]; extraPrice: number } {
+  if (!groups) return { labels: [], optionIds: [], extraPrice: 0 };
   const labels: string[] = [];
+  const optionIds: string[] = [];
   let extraPrice = 0;
 
   for (const group of groups) {
@@ -43,11 +50,12 @@ function resolveSelections(
     for (const opt of group.options) {
       if (chosenIds.includes(opt.id)) {
         labels.push(opt.label);
+        optionIds.push(opt.id);
         extraPrice += opt.priceDelta;
       }
     }
   }
-  return { labels, extraPrice };
+  return { labels, optionIds, extraPrice };
 }
 
 function getBadgeStyle(tag: string): string {
@@ -156,8 +164,8 @@ export function MenuBoard({
 
   const handleQuickAdd = (item: MenuItem) => {
     const defaults = getDefaultSelections(item.optionGroups);
-    const { labels, extraPrice } = resolveSelections(item.optionGroups, defaults);
-    onAddToTray(item, labels, extraPrice, '');
+    const { labels, optionIds, extraPrice } = resolveSelections(item.optionGroups, defaults);
+    onAddToTray(item, labels, optionIds, extraPrice, '');
     setJustAddedId(item.id);
     window.setTimeout(() => {
       setJustAddedId((curr) => (curr === item.id ? null : curr));
@@ -165,8 +173,8 @@ export function MenuBoard({
   };
 
   const handleConfirmCustomAdd = (item: MenuItem) => {
-    const { labels, extraPrice } = resolveSelections(item.optionGroups, draftChoices);
-    onAddToTray(item, labels, extraPrice, draftNote.trim());
+    const { labels, optionIds, extraPrice } = resolveSelections(item.optionGroups, draftChoices);
+    onAddToTray(item, labels, optionIds, extraPrice, draftNote.trim());
     setExpandedItemId(null);
     setDraftNote('');
     setJustAddedId(item.id);

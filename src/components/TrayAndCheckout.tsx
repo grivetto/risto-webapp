@@ -1,14 +1,16 @@
 import { useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
+  Banknote,
   CheckCircle2,
   CreditCard,
   Loader2,
-  Lock,
   Minus,
   Plus,
   RotateCcw,
+  Send,
   ShoppingBag,
+  Smartphone,
   Trash2,
   Truck,
 } from 'lucide-react';
@@ -35,9 +37,6 @@ interface FieldErrors {
   customerName?: string;
   streetAddress?: string;
   phone?: string;
-  cardNumber?: string;
-  cardExpiry?: string;
-  cardCvc?: string;
 }
 
 export function TrayAndCheckout({
@@ -57,10 +56,7 @@ export function TrayAndCheckout({
   const [zone, setZone] = useState(restaurant?.deliveryZones[0] || 'Parella / Via Lessona');
   const [phone, setPhone] = useState('');
   const [deliverySlot, setDeliverySlot] = useState('Subito (25/35 min)');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('carta');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvc, setCardCvc] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('contanti');
   const [cashNote, setCashNote] = useState('');
 
   const [touched, setTouched] = useState<Record<string, boolean>>({});
@@ -71,9 +67,6 @@ export function TrayAndCheckout({
   const nameRef = useRef<HTMLInputElement>(null);
   const addressRef = useRef<HTMLInputElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
-  const cardNumRef = useRef<HTMLInputElement>(null);
-  const cardExpRef = useRef<HTMLInputElement>(null);
-  const cardCvcRef = useRef<HTMLInputElement>(null);
 
   const totalUnits = trayItems.reduce((sum, item) => sum + item.quantity, 0);
   const subtotal = Number(
@@ -92,17 +85,10 @@ export function TrayAndCheckout({
     streetAddress?: string;
     phone?: string;
     paymentMethod?: PaymentMethod;
-    cardNumber?: string;
-    cardExpiry?: string;
-    cardCvc?: string;
   }): FieldErrors => {
     const vName = vals?.customerName ?? customerName;
     const vAddr = vals?.streetAddress ?? streetAddress;
     const vPhone = vals?.phone ?? phone;
-    const vPay = vals?.paymentMethod ?? paymentMethod;
-    const vCard = vals?.cardNumber ?? cardNumber;
-    const vExp = vals?.cardExpiry ?? cardExpiry;
-    const vCvc = vals?.cardCvc ?? cardCvc;
 
     const next: FieldErrors = {};
     if (vName.trim().length < 2) {
@@ -111,21 +97,9 @@ export function TrayAndCheckout({
     if (vAddr.trim().length < 5) {
       next.streetAddress = 'Indica via e numero civico completi a Torino.';
     }
-    const cleanPhone = vPhone.replace(/\s+/g, '');
-    if (!/^\+?\d{8,14}$/.test(cleanPhone)) {
+    const cleanPhone = vPhone.replace(/[\s().-]+/g, '');
+    if (!/^(\+?39)?3\d{8,10}$|^\+?\d{8,14}$/.test(cleanPhone)) {
       next.phone = 'Inserisci un cellulare valido per il corriere.';
-    }
-    if (vPay === 'carta') {
-      const digits = vCard.replace(/\s+/g, '');
-      if (!/^\d{16}$/.test(digits)) {
-        next.cardNumber = 'Servono le 16 cifre della carta.';
-      }
-      if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(vExp.trim())) {
-        next.cardExpiry = 'Formato MM/AA (es. 09/28).';
-      }
-      if (!/^\d{3,4}$/.test(vCvc.trim())) {
-        next.cardCvc = '3 o 4 cifre.';
-      }
     }
     return next;
   };
@@ -135,23 +109,10 @@ export function TrayAndCheckout({
     setErrors(validateFields());
   };
 
-  const fillTestCard = () => {
-    const num = '4242 4242 4242 4242';
-    const exp = '09/28';
-    const cvc = '482';
-    setCardNumber(num);
-    setCardExpiry(exp);
-    setCardCvc(cvc);
-    setErrors(validateFields({ cardNumber: num, cardExpiry: exp, cardCvc: cvc }));
-  };
-
   const focusFirstInvalid = (errs: FieldErrors) => {
     if (errs.customerName) nameRef.current?.focus();
     else if (errs.streetAddress) addressRef.current?.focus();
     else if (errs.phone) phoneRef.current?.focus();
-    else if (errs.cardNumber) cardNumRef.current?.focus();
-    else if (errs.cardExpiry) cardExpRef.current?.focus();
-    else if (errs.cardCvc) cardCvcRef.current?.focus();
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -162,9 +123,6 @@ export function TrayAndCheckout({
       customerName: true,
       streetAddress: true,
       phone: true,
-      cardNumber: true,
-      cardExpiry: true,
-      cardCvc: true,
     });
 
     const validation = validateFields();
@@ -176,7 +134,6 @@ export function TrayAndCheckout({
 
     setSubmitting(true);
     try {
-      const cleanCard = cardNumber.replace(/\s+/g, '');
       const payload: OrderCreatePayload = {
         restaurantSlug: restaurant?.slug || 'pizza-da-omar',
         customerName: customerName.trim(),
@@ -186,9 +143,13 @@ export function TrayAndCheckout({
         phone: phone.trim(),
         deliverySlot,
         paymentMethod,
-        cashNote: paymentMethod === 'consegna' ? cashNote.trim() : undefined,
-        cardLast4: paymentMethod === 'carta' ? cleanCard.slice(-4) : undefined,
-        items: trayItems,
+        cashNote: paymentMethod === 'contanti' ? cashNote.trim() : undefined,
+        items: trayItems.map((line) => ({
+          itemId: line.itemId,
+          quantity: line.quantity,
+          selectedOptionIds: line.selectedOptionIds,
+          kitchenNote: line.kitchenNote,
+        })),
       };
 
       const res = await fetch('/api/orders', {
@@ -514,21 +475,32 @@ export function TrayAndCheckout({
                   </div>
 
                   <fieldset className="option-fieldset" style={{ marginTop: '4px' }}>
-                    <legend className="option-legend">Metodo di pagamento</legend>
+                    <legend className="option-legend">Pagamento alla consegna</legend>
                     <div className="pay-grid">
                       <div className="choice-pill">
                         <input
-                          id="pay-carta"
+                          id="pay-contanti"
                           type="radio"
                           name="paymentMethod"
-                          checked={paymentMethod === 'carta'}
-                          onChange={() => {
-                            setPaymentMethod('carta');
-                            setErrors(validateFields({ paymentMethod: 'carta' }));
-                          }}
+                          checked={paymentMethod === 'contanti'}
+                          onChange={() => setPaymentMethod('contanti')}
                         />
-                        <label htmlFor="pay-carta" style={{ justifyContent: 'center' }}>
-                          Carta
+                        <label htmlFor="pay-contanti" style={{ justifyContent: 'center' }}>
+                          <Banknote width={16} height={16} aria-hidden="true" />
+                          <span>Contanti</span>
+                        </label>
+                      </div>
+                      <div className="choice-pill">
+                        <input
+                          id="pay-pos"
+                          type="radio"
+                          name="paymentMethod"
+                          checked={paymentMethod === 'pos'}
+                          onChange={() => setPaymentMethod('pos')}
+                        />
+                        <label htmlFor="pay-pos" style={{ justifyContent: 'center' }}>
+                          <CreditCard width={16} height={16} aria-hidden="true" />
+                          <span>POS</span>
                         </label>
                       </div>
                       <div className="choice-pill">
@@ -537,147 +509,23 @@ export function TrayAndCheckout({
                           type="radio"
                           name="paymentMethod"
                           checked={paymentMethod === 'satispay'}
-                          onChange={() => {
-                            setPaymentMethod('satispay');
-                            setErrors(validateFields({ paymentMethod: 'satispay' }));
-                          }}
+                          onChange={() => setPaymentMethod('satispay')}
                         />
                         <label htmlFor="pay-satispay" style={{ justifyContent: 'center' }}>
-                          Satispay
-                        </label>
-                      </div>
-                      <div className="choice-pill">
-                        <input
-                          id="pay-consegna"
-                          type="radio"
-                          name="paymentMethod"
-                          checked={paymentMethod === 'consegna'}
-                          onChange={() => {
-                            setPaymentMethod('consegna');
-                            setErrors(validateFields({ paymentMethod: 'consegna' }));
-                          }}
-                        />
-                        <label htmlFor="pay-consegna" style={{ justifyContent: 'center' }}>
-                          Consegna
+                          <Smartphone width={16} height={16} aria-hidden="true" />
+                          <span>Satispay</span>
                         </label>
                       </div>
                     </div>
+                    <p className="field-help">
+                      Si paga direttamente alla consegna: non chiediamo né salviamo i dati della carta.
+                    </p>
                   </fieldset>
 
-                  {paymentMethod === 'carta' && (
-                    <div className="card-test-panel">
-                      <div className="card-test-panel__head">
-                        <span className="field-label" style={{ marginBottom: 0 }}>
-                          Carta di pagamento (test)
-                        </span>
-                        <button
-                          type="button"
-                          className="btn btn--outline"
-                          onClick={fillTestCard}
-                          style={{ minHeight: '30px', padding: '0 10px', fontSize: '0.76rem' }}
-                        >
-                          Usa carta di prova
-                        </button>
-                      </div>
-
-                      <div className="field-group">
-                        <label className="field-label" htmlFor="card-num">
-                          Numero carta *
-                        </label>
-                        <input
-                          ref={cardNumRef}
-                          id="card-num"
-                          name="cardNumber"
-                          type="text"
-                          inputMode="numeric"
-                          autoComplete="cc-number"
-                          aria-invalid={Boolean(touched.cardNumber && errors.cardNumber)}
-                          className="input"
-                          value={cardNumber}
-                          onBlur={() => handleBlur('cardNumber')}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setCardNumber(val);
-                            if (touched.cardNumber) setErrors(validateFields({ cardNumber: val }));
-                          }}
-                          placeholder="4242 4242 4242 4242"
-                        />
-                        {touched.cardNumber && errors.cardNumber && (
-                          <p className="field-help field-help--error">{errors.cardNumber}</p>
-                        )}
-                      </div>
-
-                      <div className="form-grid-2">
-                        <div className="field-group" style={{ marginBottom: 0 }}>
-                          <label className="field-label" htmlFor="card-exp">
-                            Scadenza *
-                          </label>
-                          <input
-                            ref={cardExpRef}
-                            id="card-exp"
-                            name="cardExpiry"
-                            type="text"
-                            inputMode="numeric"
-                            autoComplete="cc-exp"
-                            aria-invalid={Boolean(touched.cardExpiry && errors.cardExpiry)}
-                            className="input"
-                            value={cardExpiry}
-                            onBlur={() => handleBlur('cardExpiry')}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setCardExpiry(val);
-                              if (touched.cardExpiry) setErrors(validateFields({ cardExpiry: val }));
-                            }}
-                            placeholder="09/28"
-                          />
-                          {touched.cardExpiry && errors.cardExpiry && (
-                            <p className="field-help field-help--error">{errors.cardExpiry}</p>
-                          )}
-                        </div>
-
-                        <div className="field-group" style={{ marginBottom: 0 }}>
-                          <label className="field-label" htmlFor="card-cvc">
-                            CVC *
-                          </label>
-                          <input
-                            ref={cardCvcRef}
-                            id="card-cvc"
-                            name="cardCvc"
-                            type="text"
-                            inputMode="numeric"
-                            autoComplete="cc-csc"
-                            aria-invalid={Boolean(touched.cardCvc && errors.cardCvc)}
-                            className="input"
-                            value={cardCvc}
-                            onBlur={() => handleBlur('cardCvc')}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setCardCvc(val);
-                              if (touched.cardCvc) setErrors(validateFields({ cardCvc: val }));
-                            }}
-                            placeholder="482"
-                          />
-                          {touched.cardCvc && errors.cardCvc && (
-                            <p className="field-help field-help--error">{errors.cardCvc}</p>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {paymentMethod === 'satispay' && (
-                    <div className="card-test-panel">
-                      <p style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
-                        L’addebito Satispay di <strong>{formatEuro(grandTotal)}</strong> verrà confermato sul numero di
-                        cellulare inserito.
-                      </p>
-                    </div>
-                  )}
-
-                  {paymentMethod === 'consegna' && (
+                  {paymentMethod === 'contanti' && (
                     <div className="card-test-panel">
                       <label className="field-label" htmlFor="cash-note">
-                        Nota per resto o POS portatile
+                        Nota per il resto (facoltativa)
                       </label>
                       <input
                         id="cash-note"
@@ -686,10 +534,31 @@ export function TrayAndCheckout({
                         className="input"
                         value={cashNote}
                         onChange={(e) => setCashNote(e.target.value)}
-                        placeholder="Es. banconota da 20 € oppure POS"
+                        placeholder="Es. banconota da 20 €"
                       />
                     </div>
                   )}
+
+                  {paymentMethod === 'pos' && (
+                    <div className="card-test-panel">
+                      <p style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
+                        Il corriere porta il POS portatile: paghi con carta al momento della consegna.
+                      </p>
+                    </div>
+                  )}
+
+                  {paymentMethod === 'satispay' && (
+                    <div className="card-test-panel">
+                      <p style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
+                        Paga con Satispay alla consegna, inquadrando il QR del corriere. Nessun addebito anticipato.
+                      </p>
+                    </div>
+                  )}
+
+                  <p className="field-help" style={{ marginTop: '10px' }}>
+                    Confermando, accetti di ricevere su WhatsApp, al numero indicato, gli aggiornamenti sulla
+                    consegna: stato dell’ordine e orario di arrivo stimato.
+                  </p>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
                     <button
@@ -705,12 +574,8 @@ export function TrayAndCheckout({
                         </>
                       ) : (
                         <>
-                          <Lock width={17} height={17} aria-hidden="true" />
-                          <span>
-                            {paymentMethod === 'consegna'
-                              ? `Conferma ordine · ${formatEuro(grandTotal)}`
-                              : `Paga e invia ordine · ${formatEuro(grandTotal)}`}
-                          </span>
+                          <Send width={17} height={17} aria-hidden="true" />
+                          <span>Invia ordine alla cucina · {formatEuro(grandTotal)}</span>
                         </>
                       )}
                     </button>

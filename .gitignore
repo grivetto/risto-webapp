@@ -1,7 +1,8 @@
 node_modules/
 dist/
 dist-server/
-data/
+/data/
+.test-data/
 .hallmark/
 *.log
 *.tsbuildinfo

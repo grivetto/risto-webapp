@@ -16,6 +16,7 @@ import type { ConfirmedOrder, MenuItem, RestaurantConfig, TrayItem } from './typ
 import { MenuBoard } from './components/MenuBoard';
 import { TrayAndCheckout } from './components/TrayAndCheckout';
 import { CourierConfirmation } from './components/CourierConfirmation';
+import { KitchenBoard } from './components/KitchenBoard';
 import { formatEuro } from './utils/format';
 
 const TRAY_STORAGE_KEY = 'pizza-da-omar-vassoio-v1';
@@ -27,6 +28,7 @@ function readUrlState() {
     cat: params.get('cat') || 'tutte',
     q: params.get('q') || '',
     orderId: params.get('id') || '',
+    orderToken: params.get('t') || '',
     slug: params.get('locale') || 'pizza-da-omar',
   };
 }
@@ -36,6 +38,7 @@ function writeUrlState(next: {
   cat: string;
   q: string;
   orderId: string;
+  orderToken: string;
   slug: string;
 }) {
   const params = new URLSearchParams();
@@ -43,6 +46,7 @@ function writeUrlState(next: {
   if (next.view === 'ordine') {
     params.set('view', 'ordine');
     if (next.orderId) params.set('id', next.orderId);
+    if (next.orderToken) params.set('t', next.orderToken);
   } else {
     if (next.cat && next.cat !== 'tutte') params.set('cat', next.cat);
     if (next.q.trim()) params.set('q', next.q.trim());
@@ -53,11 +57,17 @@ function writeUrlState(next: {
 }
 
 export function App() {
+  const isKitchen = window.location.pathname.replace(/\/+$/, '') === '/cucina';
+  return isKitchen ? <KitchenBoard /> : <MenuApp />;
+}
+
+function MenuApp() {
   const initial = readUrlState();
   const [view, setView] = useState<'menu' | 'ordine'>(initial.view);
   const [activeCategory, setActiveCategory] = useState<string>(initial.cat);
   const [searchQuery, setSearchQuery] = useState<string>(initial.q);
   const [activeOrderId, setActiveOrderId] = useState<string>(initial.orderId);
+  const [activeOrderToken, setActiveOrderToken] = useState<string>(initial.orderToken);
   const [restaurantSlug] = useState<string>(initial.slug);
 
   const [restaurant, setRestaurant] = useState<RestaurantConfig | null>(null);
@@ -67,7 +77,11 @@ export function App() {
   const [trayItems, setTrayItems] = useState<TrayItem[]>(() => {
     try {
       const saved = window.localStorage.getItem(TRAY_STORAGE_KEY);
-      return saved ? (JSON.parse(saved) as TrayItem[]) : [];
+      if (!saved) return [];
+      return (JSON.parse(saved) as TrayItem[]).map((item) => ({
+        ...item,
+        selectedOptionIds: Array.isArray(item.selectedOptionIds) ? item.selectedOptionIds : [],
+      }));
     } catch {
       return [];
     }
@@ -86,9 +100,10 @@ export function App() {
       cat: activeCategory,
       q: searchQuery,
       orderId: activeOrderId,
+      orderToken: activeOrderToken,
       slug: restaurantSlug,
     });
-  }, [view, activeCategory, searchQuery, activeOrderId, restaurantSlug]);
+  }, [view, activeCategory, searchQuery, activeOrderId, activeOrderToken, restaurantSlug]);
 
   useEffect(() => {
     try {
@@ -117,29 +132,33 @@ export function App() {
     void loadRestaurant();
   }, [loadRestaurant]);
 
-  const loadOrderById = useCallback(async (id: string, silent = false) => {
-    if (!id) return;
-    if (!silent) {
-      setOrderLoading(true);
-      setOrderError('');
-    }
-    try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(id)}`);
-      if (!res.ok) {
-        const errBody = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errBody.error || 'Ordine non trovato');
-      }
-      const data = (await res.json()) as ConfirmedOrder;
-      setConfirmedOrder(data);
-      setOrderError('');
-    } catch (err) {
+  const loadOrderById = useCallback(
+    async (id: string, silent = false) => {
+      if (!id) return;
       if (!silent) {
-        setOrderError(err instanceof Error ? err.message : 'Errore nel caricamento della comanda.');
+        setOrderLoading(true);
+        setOrderError('');
       }
-    } finally {
-      if (!silent) setOrderLoading(false);
-    }
-  }, []);
+      try {
+        const query = activeOrderToken ? `?t=${encodeURIComponent(activeOrderToken)}` : '';
+        const res = await fetch(`/api/orders/${encodeURIComponent(id)}${query}`);
+        if (!res.ok) {
+          const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(errBody.error || 'Ordine non trovato');
+        }
+        const data = (await res.json()) as ConfirmedOrder;
+        setConfirmedOrder(data);
+        setOrderError('');
+      } catch (err) {
+        if (!silent) {
+          setOrderError(err instanceof Error ? err.message : 'Errore nel caricamento della comanda.');
+        }
+      } finally {
+        if (!silent) setOrderLoading(false);
+      }
+    },
+    [activeOrderToken]
+  );
 
   useEffect(() => {
     if (view === 'ordine' && activeOrderId && (!confirmedOrder || confirmedOrder.id !== activeOrderId)) {
@@ -173,15 +192,16 @@ export function App() {
   const handleAddToTray = (
     item: MenuItem,
     selectedChoices: string[],
+    selectedOptionIds: string[],
     extraPrice: number,
     kitchenNote: string
   ) => {
     const unitPrice = Number((item.price + extraPrice).toFixed(2));
-    const signatureKey = `${item.id}::${selectedChoices.join('|')}::${kitchenNote}`;
+    const signatureKey = `${item.id}::${selectedOptionIds.join('|')}::${kitchenNote}`;
 
     setTrayItems((prev) => {
       const existingIdx = prev.findIndex(
-        (line) => `${line.itemId}::${line.selectedChoices.join('|')}::${line.kitchenNote}` === signatureKey
+        (line) => `${line.itemId}::${line.selectedOptionIds.join('|')}::${line.kitchenNote}` === signatureKey
       );
       if (existingIdx >= 0) {
         const updated = [...prev];
@@ -200,6 +220,7 @@ export function App() {
           unitPrice,
           quantity: 1,
           selectedChoices,
+          selectedOptionIds,
           kitchenNote,
         },
       ];
@@ -228,25 +249,11 @@ export function App() {
   const handleOrderConfirmed = (order: ConfirmedOrder) => {
     setConfirmedOrder(order);
     setActiveOrderId(order.id);
+    setActiveOrderToken(order.trackingToken || '');
     setTrayItems([]);
     setUndoSnapshot(null);
     setView('ordine');
     window.scrollTo({ top: 0 });
-  };
-
-  const handleAdvanceStage = async () => {
-    if (!activeOrderId) return;
-    try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(activeOrderId)}/advance`, {
-        method: 'POST',
-      });
-      if (res.ok) {
-        const updated = (await res.json()) as ConfirmedOrder;
-        setConfirmedOrder(updated);
-      }
-    } catch {
-      // Keep existing state if offline
-    }
   };
 
   const trayCount = trayItems.reduce((acc, i) => acc + i.quantity, 0);
@@ -485,7 +492,6 @@ export function App() {
               loading={orderLoading}
               errorMessage={orderError}
               onRetry={() => void loadOrderById(activeOrderId)}
-              onAdvanceStage={handleAdvanceStage}
               onStartNewOrder={() => {
                 setView('menu');
                 window.scrollTo({ top: 0 });
@@ -519,7 +525,10 @@ export function App() {
               Via Michele Lessona 41/C, 10145 Torino (Parella / Pozzo Strada) · Consegna rapida con corriere dedicato
             </div>
           </div>
-          <div>Piattaforma web modulare di ordinazione diretta · Primo locale di test</div>
+          <div>
+            Piattaforma web modulare di ordinazione diretta · Primo locale di test ·{' '}
+            <a href="/cucina">Area cucina</a>
+          </div>
         </div>
       </footer>
     </div>

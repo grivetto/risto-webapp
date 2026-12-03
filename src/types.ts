@@ -43,6 +43,8 @@ export interface RestaurantConfig {
   minOrder: number;
   prepWindowMinutes: [number, number];
   deliveryZones: string[];
+  /** Minuti di viaggio stimati per zona di consegna. */
+  deliveryZoneMinutes: Record<string, number>;
   categories: MenuCategory[];
   items: MenuItem[];
 }
@@ -54,12 +56,23 @@ export interface TrayItem {
   unitPrice: number;
   quantity: number;
   selectedChoices: string[];
+  selectedOptionIds: string[];
   kitchenNote: string;
 }
 
-export type PaymentMethod = 'carta' | 'satispay' | 'consegna';
+/** Riga inviata dal client: i prezzi vengono ricalcolati dal server sul menù. */
+export interface CartLinePayload {
+  itemId: string;
+  quantity: number;
+  selectedOptionIds: string[];
+  kitchenNote?: string;
+}
 
-export type OrderStage = 'confermato' | 'forno' | 'corriere' | 'consegnato';
+export type PaymentMethod = 'contanti' | 'pos' | 'satispay';
+
+export type OrderStage = 'confermato' | 'in_cucina' | 'pronto' | 'corriere' | 'consegnato';
+
+export const ORDER_STAGES: OrderStage[] = ['confermato', 'in_cucina', 'pronto', 'corriere', 'consegnato'];
 
 export interface OrderCreatePayload {
   restaurantSlug: string;
@@ -71,12 +84,27 @@ export interface OrderCreatePayload {
   deliverySlot: string;
   paymentMethod: PaymentMethod;
   cashNote?: string;
-  cardLast4?: string;
-  items: TrayItem[];
+  items: CartLinePayload[];
+}
+
+export interface StageEvent {
+  stage: OrderStage;
+  at: string;
+}
+
+export interface WhatsAppReceipt {
+  kind: 'dispatch' | 'restaurant' | 'test';
+  provider: string;
+  status: 'sent' | 'failed' | 'skipped';
+  at: string;
+  to: string;
+  detail?: string;
 }
 
 export interface ConfirmedOrder {
   id: string;
+  /** Token privato: serve per leggere lo stato dal lato cliente. */
+  trackingToken: string;
   restaurantSlug: string;
   restaurantName: string;
   originAddress: string;
@@ -84,6 +112,12 @@ export interface ConfirmedOrder {
   estimatedMinutes: number;
   stage: OrderStage;
   stageIndex: number;
+  stageUpdatedAt: string;
+  stageHistory: StageEvent[];
+  etaMinutes: number | null;
+  etaAt: string | null;
+  dispatchMessage: string | null;
+  whatsapp: WhatsAppReceipt[];
   courier: {
     firstName: string;
     vehicle: string;
@@ -106,4 +140,3 @@ export interface ConfirmedOrder {
   deliveryFee: number;
   total: number;
 }
-
