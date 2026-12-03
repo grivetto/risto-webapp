@@ -68,11 +68,26 @@ function sameDay(iso: string, now: number): boolean {
   );
 }
 
+let audioCtx: AudioContext | null = null;
+
+function unlockAudio(): void {
+  try {
+    const Ctor =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    if (!audioCtx) audioCtx = new Ctor();
+    void audioCtx.resume();
+  } catch {
+    // audio non disponibile
+  }
+}
+
 function beep(): void {
   try {
-    const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return;
-    const ctx = new Ctor();
+    unlockAudio();
+    if (!audioCtx) return;
+    const ctx = audioCtx;
     const oscillator = ctx.createOscillator();
     const gain = ctx.createGain();
     oscillator.connect(gain);
@@ -84,7 +99,6 @@ function beep(): void {
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
     oscillator.start();
     oscillator.stop(ctx.currentTime + 0.65);
-    oscillator.onended = () => void ctx.close();
   } catch {
     // audio non disponibile: resta il lampeggio del titolo
   }
@@ -179,6 +193,7 @@ export function KitchenBoard() {
 
   const handleLogin = async (event: FormEvent) => {
     event.preventDefault();
+    unlockAudio();
     setLoggingIn(true);
     setLoginError('');
     try {
