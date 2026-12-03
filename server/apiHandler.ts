@@ -13,6 +13,16 @@ import {
 import { getConfig, getRestaurant } from './config';
 import { formatRomeClock } from './eta';
 import {
+  applyStripeSession,
+  createCheckoutSession,
+  isStripeConfigured,
+  orderIdForSession,
+  PaymentError,
+  retrieveCheckoutSession,
+  verifyStripeSignature,
+  type StripeEvent,
+} from './payments';
+import {
   createOrder,
   advanceOrder,
   isValidTrackingToken,
@@ -46,7 +56,7 @@ function rateLimitedOrder(req: IncomingMessage, now = Date.now()): boolean {
   return entry.count > MAX_ORDERS_PER_WINDOW;
 }
 
-function readJsonBody<T>(req: IncomingMessage): Promise<T> {
+function readRawBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let totalBytes = 0;
@@ -59,16 +69,18 @@ function readJsonBody<T>(req: IncomingMessage): Promise<T> {
       }
       chunks.push(chunk);
     });
-    req.on('end', () => {
-      try {
-        const body = Buffer.concat(chunks).toString('utf8');
-        resolve(JSON.parse(body || '{}') as T);
-      } catch {
-        reject(new OrderError(400, 'JSON non valido.'));
-      }
-    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', () => reject(new OrderError(400, 'Richiesta interrotta.')));
   });
+}
+
+async function readJsonBody<T>(req: IncomingMessage): Promise<T> {
+  const body = await readRawBody(req);
+  try {
+    return JSON.parse(body || '{}') as T;
+  } catch {
+    throw new OrderError(400, 'JSON non valido.');
+  }
 }
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
@@ -111,9 +123,38 @@ function requireKitchen(req: IncomingMessage, res: ServerResponse): boolean {
 
 function paymentFallback(value: unknown): string {
   if (value === 'consegna' || value === 'contanti') return 'contanti';
-  if (value === 'carta' || value === 'pos') return 'pos';
+  if (value === 'carta' || value === 'carta-di-credito') return 'carta';
+  if (value === 'pos') return 'pos';
   if (value === 'satispay') return 'satispay';
   return '';
+}
+
+const stripeSyncAt = new Map<string, number>();
+
+async function syncStripePayment(order: ConfirmedOrder): Promise<ConfirmedOrder> {
+  if (
+    order.payment.method !== 'carta' ||
+    order.payment.state === 'paid' ||
+    !order.payment.checkoutSessionId ||
+    !isStripeConfigured()
+  ) {
+    return order;
+  }
+  const now = Date.now();
+  if (now - (stripeSyncAt.get(order.id) || 0) < 5000) return order;
+  stripeSyncAt.set(order.id, now);
+  try {
+    const session = await retrieveCheckoutSession(order.payment.checkoutSessionId);
+    return await mutateOrders((orders) => {
+      const idx = orders.findIndex((entry) => entry.id === order.id);
+      if (idx === -1) return order;
+      orders[idx] = applyStripeSession(orders[idx], session);
+      return orders[idx];
+    });
+  } catch (err) {
+    console.error('[stripe] sincronizzazione pagamento fallita:', err instanceof Error ? err.message : err);
+    return order;
+  }
 }
 
 export async function handleApiRequest(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
@@ -131,11 +172,58 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
         service: 'pizza-da-omar',
         time: new Date().toISOString(),
         kitchenConfigured: Boolean(getConfig().kitchenPin),
+        stripe: { configured: isStripeConfigured() },
         whatsapp: {
           provider: getConfig().whatsapp.provider,
           configured: whatsappConfigured(),
         },
       });
+      return true;
+    }
+
+    if (req.method === 'GET' && parsed.pathname === '/api/payments/config') {
+      sendJson(res, 200, {
+        stripe: isStripeConfigured(),
+        card: isStripeConfigured(),
+        methods: ['contanti', 'pos', 'satispay', ...(isStripeConfigured() ? ['carta'] : [])],
+      });
+      return true;
+    }
+
+    if (req.method === 'POST' && parsed.pathname === '/api/stripe/webhook') {
+      const rawBody = await readRawBody(req);
+      const signature = req.headers['stripe-signature'];
+      const header = Array.isArray(signature) ? signature[0] : signature;
+      const secret = getConfig().stripe.webhookSecret;
+      if (!secret) {
+        sendJson(res, 503, { error: 'Webhook Stripe non configurato.' });
+        return true;
+      }
+      if (!verifyStripeSignature(rawBody, header, secret)) {
+        sendJson(res, 400, { error: 'Firma Stripe non valida.' });
+        return true;
+      }
+
+      let event: StripeEvent;
+      try {
+        event = JSON.parse(rawBody) as StripeEvent;
+      } catch {
+        sendJson(res, 400, { error: 'Payload Stripe non valido.' });
+        return true;
+      }
+
+      const session = event.data?.object;
+      const orderId = session ? orderIdForSession(session) : '';
+      const isCheckoutEvent = (event.type || '').startsWith('checkout.session.');
+      if (isCheckoutEvent && orderId && session) {
+        await mutateOrders((orders) => {
+          const idx = orders.findIndex((order) => order.id === orderId);
+          if (idx === -1) return;
+          orders[idx] = applyStripeSession(orders[idx], session);
+        });
+      }
+      console.log(`[stripe] evento ${event.type || 'n/d'} per ordine ${orderId || 'n/d'}`);
+      sendJson(res, 200, { received: true });
       return true;
     }
 
@@ -152,19 +240,54 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
       }
       const body = await readJsonBody<OrderCreatePayload>(req);
       const restaurant = getRestaurant(body.restaurantSlug);
+      const paymentMethod = paymentFallback(body.paymentMethod);
+      if (!paymentMethod) {
+        throw new OrderError(400, 'Scegli un metodo di pagamento valido.');
+      }
+      if (paymentMethod === 'carta' && !isStripeConfigured()) {
+        throw new OrderError(400, 'Pagamento con carta non disponibile in questo momento. Scegli contanti o POS.');
+      }
 
       const created = await mutateOrders((orders) => {
         const payload: OrderCreatePayload = {
           ...body,
-          paymentMethod: paymentFallback(body.paymentMethod) as OrderCreatePayload['paymentMethod'],
+          paymentMethod: paymentMethod as OrderCreatePayload['paymentMethod'],
         };
-        if (!payload.paymentMethod) {
-          throw new OrderError(400, 'Scegli un metodo di pagamento valido.');
-        }
         const order = createOrder(payload, restaurant, orders);
         orders.unshift(order);
         return order;
       });
+
+      let responseOrder = created;
+      let checkoutUrl: string | undefined;
+
+      if (paymentMethod === 'carta') {
+        let session;
+        try {
+          session = await createCheckoutSession(created, restaurant, requestOrigin(req));
+        } catch (err) {
+          // Nessun ordine orfano in cucina se Stripe non risponde.
+          await mutateOrders((orders) => {
+            const idx = orders.findIndex((order) => order.id === created.id);
+            if (idx !== -1) orders.splice(idx, 1);
+          });
+          throw err;
+        }
+        responseOrder = await mutateOrders((orders) => {
+          const idx = orders.findIndex((order) => order.id === created.id);
+          if (idx === -1) return created;
+          orders[idx] = {
+            ...orders[idx],
+            payment: {
+              ...orders[idx].payment,
+              provider: 'stripe',
+              checkoutSessionId: session.id,
+            },
+          };
+          return orders[idx];
+        });
+        checkoutUrl = session.url;
+      }
 
       const cfg = getConfig().whatsapp;
 
@@ -200,7 +323,11 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
         })();
       }
 
-      sendJson(res, 201, { ...created, trackingUrl: trackingUrl(req, created) });
+      sendJson(res, 201, {
+        ...responseOrder,
+        trackingUrl: trackingUrl(req, created),
+        ...(checkoutUrl ? { checkoutUrl } : {}),
+      });
       return true;
     }
 
@@ -253,6 +380,34 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
         (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       );
       sendJson(res, 200, orders.slice(0, 300));
+      return true;
+    }
+
+    const syncMatch = parsed.pathname.match(/^\/api\/kitchen\/orders\/([A-Za-z0-9-]+)\/sync-payment$/);
+    if (req.method === 'POST' && syncMatch) {
+      if (!requireKitchen(req, res)) return true;
+      const orderId = syncMatch[1];
+      const order = readOrders().find((entry) => entry.id === orderId);
+      if (!order) {
+        sendJson(res, 404, { error: 'Ordine non trovato.' });
+        return true;
+      }
+      if (order.payment.method !== 'carta' || !order.payment.checkoutSessionId) {
+        sendJson(res, 409, { error: 'Nessun pagamento con carta da verificare per questo ordine.' });
+        return true;
+      }
+      if (!isStripeConfigured()) {
+        sendJson(res, 503, { error: 'Pagamento con carta non configurato.' });
+        return true;
+      }
+      const session = await retrieveCheckoutSession(order.payment.checkoutSessionId);
+      const updated = await mutateOrders((orders) => {
+        const idx = orders.findIndex((entry) => entry.id === orderId);
+        if (idx === -1) return order;
+        orders[idx] = applyStripeSession(orders[idx], session);
+        return orders[idx];
+      });
+      sendJson(res, 200, updated);
       return true;
     }
 
@@ -404,6 +559,53 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
       return true;
     }
 
+    const checkoutMatch = parsed.pathname.match(/^\/api\/orders\/([A-Za-z0-9-]+)\/checkout$/);
+    if (req.method === 'POST' && checkoutMatch) {
+      const orderId = checkoutMatch[1];
+      const body = await readJsonBody<{ token?: string }>(req);
+      const order = readOrders().find((entry) => entry.id === orderId);
+      if (!order) {
+        sendJson(res, 404, { error: 'Ordine non trovato.' });
+        return true;
+      }
+      const token = body.token || parsed.searchParams.get('t');
+      if (!isKitchenAuthorized(req) && !isValidTrackingToken(order, token || null)) {
+        sendJson(res, 403, { error: 'Link di tracciamento non valido.' });
+        return true;
+      }
+      if (order.payment.method !== 'carta') {
+        sendJson(res, 400, { error: 'Questo ordine non prevede il pagamento con carta.' });
+        return true;
+      }
+      if (order.payment.state === 'paid') {
+        sendJson(res, 409, { error: 'L’ordine risulta già pagato.' });
+        return true;
+      }
+      if (!isStripeConfigured()) {
+        sendJson(res, 503, { error: 'Pagamento con carta non configurato.' });
+        return true;
+      }
+      const restaurant = getRestaurant(order.restaurantSlug);
+      const session = await createCheckoutSession(order, restaurant, requestOrigin(req));
+      const updated = await mutateOrders((orders) => {
+        const idx = orders.findIndex((entry) => entry.id === orderId);
+        if (idx === -1) return order;
+        orders[idx] = {
+          ...orders[idx],
+          payment: {
+            ...orders[idx].payment,
+            state: 'pending',
+            provider: 'stripe',
+            checkoutSessionId: session.id,
+            statusLabel: 'In attesa di pagamento con carta',
+          },
+        };
+        return orders[idx];
+      });
+      sendJson(res, 200, { checkoutUrl: session.url, order: updated });
+      return true;
+    }
+
     const singleMatch = parsed.pathname.match(/^\/api\/orders\/([A-Za-z0-9-]+)$/);
     if (req.method === 'GET' && singleMatch) {
       const orderId = singleMatch[1];
@@ -421,7 +623,8 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
         sendJson(res, 403, { error: 'Link di tracciamento non valido.' });
         return true;
       }
-      sendJson(res, 200, toPublicOrder(order));
+      const synced = await syncStripePayment(order);
+      sendJson(res, 200, toPublicOrder(synced));
       return true;
     }
 
@@ -429,6 +632,10 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
     return true;
   } catch (err) {
     if (err instanceof OrderError) {
+      sendJson(res, err.status, { error: err.message });
+      return true;
+    }
+    if (err instanceof PaymentError) {
       sendJson(res, err.status, { error: err.message });
       return true;
     }

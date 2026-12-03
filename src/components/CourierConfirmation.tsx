@@ -1,9 +1,11 @@
-import { Bike, Check, CheckCircle2, Clock, MapPin, PlusCircle, RotateCcw } from 'lucide-react';
+import { useState } from 'react';
+import { AlertCircle, Bike, Check, CheckCircle2, Clock, CreditCard, MapPin, PlusCircle, RotateCcw } from 'lucide-react';
 import type { ConfirmedOrder } from '../types';
 import { formatEuro } from '../utils/format';
 
 interface CourierConfirmationProps {
   order: ConfirmedOrder | null;
+  trackingToken: string;
   loading: boolean;
   errorMessage: string;
   onRetry: () => void;
@@ -50,11 +52,38 @@ function formatClock(iso: string): string {
 
 export function CourierConfirmation({
   order,
+  trackingToken,
   loading,
   errorMessage,
   onRetry,
   onStartNewOrder,
 }: CourierConfirmationProps) {
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState('');
+
+  const retryPayment = async () => {
+    if (!order) return;
+    setPaying(true);
+    setPayError('');
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/checkout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: trackingToken }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { checkoutUrl?: string; error?: string };
+      if (!res.ok || !data.checkoutUrl) {
+        setPayError(data.error || 'Impossibile avviare il pagamento. Riprova.');
+        return;
+      }
+      window.location.assign(data.checkoutUrl);
+    } catch {
+      setPayError('Connessione assente. Riprova.');
+    } finally {
+      setPaying(false);
+    }
+  };
+
   if (loading) {
     return (
       <section aria-busy="true" aria-label="Caricamento stato consegna">
@@ -86,6 +115,7 @@ export function CourierConfirmation({
     );
   }
 
+  const needsPayment = order.payment.method === 'carta' && order.payment.state !== 'paid';
   const progressPct = PROGRESS[order.stageIndex] ?? 8;
   const currentStage = STAGE_DETAILS[order.stageIndex] ?? STAGE_DETAILS[0];
   const dispatchReceipt = order.whatsapp.find(
@@ -116,11 +146,30 @@ export function CourierConfirmation({
           </div>
         </div>
 
-        <span className="eta-pill">
+        <span className={`eta-pill ${needsPayment ? 'eta-pill--warn' : ''}`}>
           <Clock width={15} height={15} aria-hidden="true" />
-          {etaLabel}
+          {needsPayment ? 'In attesa di pagamento' : etaLabel}
         </span>
       </div>
+
+      {needsPayment && (
+        <div className="payment-pending-box" role="alert">
+          <AlertCircle width={20} height={20} aria-hidden="true" />
+          <div>
+            <strong>Pagamento con carta da completare</strong>
+            <p>
+              {order.payment.state === 'failed'
+                ? 'Il pagamento non è andato a buon fine: l’ordine non è ancora stato inviato in cucina.'
+                : 'L’ordine è stato registrato ma non è ancora stato inviato in cucina: completa il pagamento per farlo partire.'}
+            </p>
+            {payError && <p className="field-help field-help--error">{payError}</p>}
+          </div>
+          <button type="button" className="btn btn--primary" onClick={retryPayment} disabled={paying}>
+            <CreditCard width={17} height={17} aria-hidden="true" />
+            <span>{paying ? 'Apertura…' : `Paga ora · ${formatEuro(order.total)}`}</span>
+          </button>
+        </div>
+      )}
 
       <div className="dispatch-grid">
         <div className="surface-card">

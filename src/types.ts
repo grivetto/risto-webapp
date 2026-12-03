@@ -68,7 +68,9 @@ export interface CartLinePayload {
   kitchenNote?: string;
 }
 
-export type PaymentMethod = 'contanti' | 'pos' | 'satispay';
+export type PaymentMethod = 'carta' | 'contanti' | 'pos' | 'satispay';
+
+export type PaymentState = 'unpaid' | 'pending' | 'paid' | 'failed';
 
 export type OrderStage = 'confermato' | 'in_cucina' | 'pronto' | 'corriere' | 'consegnato';
 
@@ -134,6 +136,10 @@ export interface ConfirmedOrder {
   payment: {
     method: PaymentMethod;
     statusLabel: string;
+    state: PaymentState;
+    provider?: 'stripe';
+    checkoutSessionId?: string;
+    paidAt?: string;
   };
   items: TrayItem[];
   subtotal: number;

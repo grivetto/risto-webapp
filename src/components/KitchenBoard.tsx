@@ -6,6 +6,7 @@ import {
   Check,
   ChefHat,
   Clock,
+  CreditCard,
   LogOut,
   MapPin,
   MessageCircle,
@@ -302,6 +303,31 @@ export function KitchenBoard() {
     }
   };
 
+  const syncPayment = async (order: ConfirmedOrder) => {
+    setBusyId(order.id);
+    try {
+      const res = await fetch(`/api/kitchen/orders/${encodeURIComponent(order.id)}/sync-payment`, {
+        method: 'POST',
+      });
+      const data = (await res.json().catch(() => ({}))) as ConfirmedOrder & { error?: string };
+      if (!res.ok) {
+        showToast('error', data.error || 'Verifica pagamento non riuscita.');
+        return;
+      }
+      setOrders((prev) => prev.map((entry) => (entry.id === data.id ? data : entry)));
+      showToast(
+        data.payment.state === 'paid' ? 'ok' : 'warn',
+        data.payment.state === 'paid'
+          ? `${data.id} pagato: la cucina può partire.`
+          : `Pagamento ancora ${data.payment.state}.`
+      );
+    } catch {
+      showToast('error', 'Connessione assente.');
+    } finally {
+      setBusyId('');
+    }
+  };
+
   const deleteOrder = async (order: ConfirmedOrder) => {
     if (!window.confirm(`Eliminare definitivamente ${orderTitle(order)}? Operazione da usare solo per ordini di test.`)) {
       return;
@@ -466,6 +492,7 @@ export function KitchenBoard() {
                 {grouped[column.stage].map((order) => {
                   const action = NEXT_ACTION[order.stage];
                   const elapsed = minutesSince(order.createdAt, now);
+                  const paymentPending = order.payment.method === 'carta' && order.payment.state !== 'paid';
                   const dispatchReceipt = order.whatsapp.filter((entry) => entry.kind === 'dispatch').at(-1);
                   const waLink = order.dispatchMessage
                     ? `https://wa.me/${order.customer.phone.replace(/\D/g, '')}?text=${encodeURIComponent(
@@ -522,7 +549,17 @@ export function KitchenBoard() {
                       </ul>
 
                       <div className="kitchen-meta">
-                        <span>{order.payment.statusLabel}</span>
+                        <span
+                          className={
+                            order.payment.method === 'carta'
+                              ? order.payment.state === 'paid'
+                                ? 'kitchen-pay is-paid'
+                                : 'kitchen-pay is-pending'
+                              : undefined
+                          }
+                        >
+                          {order.payment.statusLabel}
+                        </span>
                         <span>{order.customer.deliverySlot}</span>
                       </div>
 
@@ -545,7 +582,7 @@ export function KitchenBoard() {
                           <button
                             type="button"
                             className={`btn btn--${action.tone} kitchen-action`}
-                            disabled={busyId === order.id}
+                            disabled={busyId === order.id || paymentPending}
                             onClick={() => void advance(order, action)}
                           >
                             {action.target === 'corriere' ? (
@@ -555,7 +592,31 @@ export function KitchenBoard() {
                             ) : (
                               <UtensilsCrossed width={16} height={16} aria-hidden="true" />
                             )}
-                            <span>{action.label}</span>
+                            <span>{paymentPending ? 'In attesa di pagamento' : action.label}</span>
+                          </button>
+                        )}
+
+                        {paymentPending && order.payment.checkoutSessionId && (
+                          <button
+                            type="button"
+                            className="btn btn--outline kitchen-small-btn"
+                            disabled={busyId === order.id}
+                            onClick={() => void syncPayment(order)}
+                          >
+                            <CreditCard width={14} height={14} aria-hidden="true" />
+                            <span>Verifica pagamento</span>
+                          </button>
+                        )}
+
+                        {paymentPending && (
+                          <button
+                            type="button"
+                            className="btn btn--outline kitchen-small-btn"
+                            disabled={busyId === order.id}
+                            onClick={() => void deleteOrder(order)}
+                          >
+                            <Trash2 width={14} height={14} aria-hidden="true" />
+                            <span>Elimina</span>
                           </button>
                         )}
 

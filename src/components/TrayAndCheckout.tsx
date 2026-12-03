@@ -25,6 +25,7 @@ interface UndoSnapshot {
 interface TrayAndCheckoutProps {
   restaurant: RestaurantConfig | null;
   trayItems: TrayItem[];
+  cardEnabled: boolean;
   undoSnapshot: UndoSnapshot | null;
   onRestoreUndo: () => void;
   onUpdateQty: (lineId: string, delta: number) => void;
@@ -42,6 +43,7 @@ interface FieldErrors {
 export function TrayAndCheckout({
   restaurant,
   trayItems,
+  cardEnabled,
   undoSnapshot,
   onRestoreUndo,
   onUpdateQty,
@@ -158,7 +160,7 @@ export function TrayAndCheckout({
         body: JSON.stringify(payload),
       });
 
-      const data = (await res.json()) as ConfirmedOrder & { error?: string };
+      const data = (await res.json()) as ConfirmedOrder & { error?: string; checkoutUrl?: string };
       if (!res.ok) {
         setSubmitError(data.error || 'Impossibile completare l’ordine. Riprova.');
         setSubmitting(false);
@@ -168,6 +170,9 @@ export function TrayAndCheckout({
       setSubmitting(false);
       setCheckoutOpen(false);
       onOrderConfirmed(data);
+      if (data.checkoutUrl) {
+        window.location.assign(data.checkoutUrl);
+      }
     } catch {
       setSubmitError('Connessione assente col servizio ordini. Riprova tra poco.');
       setSubmitting(false);
@@ -475,8 +480,23 @@ export function TrayAndCheckout({
                   </div>
 
                   <fieldset className="option-fieldset" style={{ marginTop: '4px' }}>
-                    <legend className="option-legend">Pagamento alla consegna</legend>
+                    <legend className="option-legend">Pagamento</legend>
                     <div className="pay-grid">
+                      {cardEnabled && (
+                        <div className="choice-pill">
+                          <input
+                            id="pay-carta"
+                            type="radio"
+                            name="paymentMethod"
+                            checked={paymentMethod === 'carta'}
+                            onChange={() => setPaymentMethod('carta')}
+                          />
+                          <label htmlFor="pay-carta" style={{ justifyContent: 'center' }}>
+                            <CreditCard width={16} height={16} aria-hidden="true" />
+                            <span>Carta</span>
+                          </label>
+                        </div>
+                      )}
                       <div className="choice-pill">
                         <input
                           id="pay-contanti"
@@ -518,9 +538,20 @@ export function TrayAndCheckout({
                       </div>
                     </div>
                     <p className="field-help">
-                      Si paga direttamente alla consegna: non chiediamo né salviamo i dati della carta.
+                      {paymentMethod === 'carta'
+                        ? 'Pagamento sicuro con carta su Stripe: verrai reindirizzato alla pagina di pagamento. I dati della carta non passano dal nostro server.'
+                        : 'Si paga direttamente alla consegna: non chiediamo né salviamo i dati della carta.'}
                     </p>
                   </fieldset>
+
+                  {paymentMethod === 'carta' && (
+                    <div className="card-test-panel">
+                      <p style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
+                        Dopo la conferma verrai portato su Stripe per pagare con carta, Apple Pay o Google Pay.
+                        L’ordine arriva in cucina solo a pagamento completato.
+                      </p>
+                    </div>
+                  )}
 
                   {paymentMethod === 'contanti' && (
                     <div className="card-test-panel">
@@ -575,7 +606,11 @@ export function TrayAndCheckout({
                       ) : (
                         <>
                           <Send width={17} height={17} aria-hidden="true" />
-                          <span>Invia ordine alla cucina · {formatEuro(grandTotal)}</span>
+                          <span>
+                            {paymentMethod === 'carta'
+                              ? `Paga con carta · ${formatEuro(grandTotal)}`
+                              : `Invia ordine alla cucina · ${formatEuro(grandTotal)}`}
+                          </span>
                         </>
                       )}
                     </button>

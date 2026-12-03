@@ -8,6 +8,11 @@ export interface AppConfig {
   sessionSecret: string;
   sessionTtlMs: number;
   publicBaseUrl: string;
+  stripe: {
+    secretKey: string;
+    webhookSecret: string;
+    currency: string;
+  };
   whatsapp: {
     provider: 'meta' | 'twilio' | 'console' | 'disabled' | string;
     testTo: string;
@@ -43,6 +48,11 @@ export function getConfig(): AppConfig {
     sessionSecret: env('SESSION_SECRET'),
     sessionTtlMs: 12 * 60 * 60 * 1000,
     publicBaseUrl: env('PUBLIC_BASE_URL').replace(/\/+$/, ''),
+    stripe: {
+      secretKey: env('STRIPE_SECRET_KEY'),
+      webhookSecret: env('STRIPE_WEBHOOK_SECRET'),
+      currency: (env('STRIPE_CURRENCY') || 'eur').toLowerCase(),
+    },
     whatsapp: {
       provider: (env('WHATSAPP_PROVIDER') || 'console').toLowerCase(),
       testTo: env('WHATSAPP_TEST_TO'),

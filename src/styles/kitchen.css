@@ -379,6 +379,18 @@
   color: var(--ink-muted);
 }
 
+.kitchen-pay {
+  font-weight: 700;
+}
+
+.kitchen-pay.is-pending {
+  color: var(--brand-gold-ink);
+}
+
+.kitchen-pay.is-paid {
+  color: var(--brand-basil);
+}
+
 .kitchen-eta {
   display: flex;
   align-items: center;

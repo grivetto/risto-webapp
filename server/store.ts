@@ -29,6 +29,14 @@ function normalizeOrder(raw: ConfirmedOrder): ConfirmedOrder {
     etaAt: raw.etaAt ?? null,
     dispatchMessage: raw.dispatchMessage ?? null,
     whatsapp: Array.isArray(raw.whatsapp) ? raw.whatsapp : [],
+    payment: raw.payment
+      ? {
+          ...raw.payment,
+          // Gli ordini storici "carta" erano in realtà pagamento alla consegna: non bloccare la cucina.
+          method: raw.payment.method === 'carta' && !raw.payment.provider ? 'pos' : raw.payment.method,
+          state: raw.payment.state || 'unpaid',
+        }
+      : raw.payment,
   };
 }
 

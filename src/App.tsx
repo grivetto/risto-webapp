@@ -93,6 +93,18 @@ function MenuApp() {
   const [confirmedOrder, setConfirmedOrder] = useState<ConfirmedOrder | null>(null);
   const [orderLoading, setOrderLoading] = useState<boolean>(false);
   const [orderError, setOrderError] = useState<string>('');
+  const [cardEnabled, setCardEnabled] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/payments/config')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { card?: boolean } | null) => {
+        if (data?.card) setCardEnabled(true);
+      })
+      .catch(() => {
+        // pagamento con carta non disponibile: restano contanti/POS
+      });
+  }, []);
 
   useEffect(() => {
     writeUrlState({
@@ -475,6 +487,7 @@ function MenuApp() {
               <TrayAndCheckout
                 restaurant={restaurant}
                 trayItems={trayItems}
+                cardEnabled={cardEnabled}
                 undoSnapshot={undoSnapshot}
                 onRestoreUndo={handleRestoreUndo}
                 onUpdateQty={handleUpdateQty}
@@ -489,6 +502,7 @@ function MenuApp() {
           ) : (
             <CourierConfirmation
               order={confirmedOrder}
+              trackingToken={activeOrderToken}
               loading={orderLoading}
               errorMessage={orderError}
               onRetry={() => void loadOrderById(activeOrderId)}

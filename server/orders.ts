@@ -31,6 +31,7 @@ const COURIERS = [
 ];
 
 const PAYMENT_LABELS: Record<PaymentMethod, string> = {
+  carta: 'In attesa di pagamento con carta',
   contanti: 'Pagamento in contanti alla consegna',
   pos: 'Pagamento con POS alla consegna',
   satispay: 'Satispay alla consegna (QR sul posto)',
@@ -160,7 +161,13 @@ export function createOrder(
 
   const rawPayment = String(payload.paymentMethod || '');
   const paymentMethod: PaymentMethod =
-    rawPayment === 'satispay' ? 'satispay' : rawPayment === 'carta' || rawPayment === 'pos' ? 'pos' : 'contanti';
+    rawPayment === 'carta' || rawPayment === 'carta-di-credito'
+      ? 'carta'
+      : rawPayment === 'satispay'
+        ? 'satispay'
+        : rawPayment === 'pos'
+          ? 'pos'
+          : 'contanti';
   if (!PAYMENT_LABELS[paymentMethod]) {
     throw new OrderError(400, 'Metodo di pagamento non valido.');
   }
@@ -188,7 +195,6 @@ export function createOrder(
       ? payload.cashNote.trim().slice(0, 80)
       : '';
   const statusLabel = cashNote ? `${PAYMENT_LABELS[paymentMethod]} (${cashNote})` : PAYMENT_LABELS[paymentMethod];
-
   return {
     id: `OMR-${maxSeq + 1}`,
     trackingToken: crypto.randomBytes(18).toString('base64url'),
@@ -217,6 +223,8 @@ export function createOrder(
     payment: {
       method: paymentMethod,
       statusLabel,
+      state: paymentMethod === 'carta' ? 'pending' : 'unpaid',
+      ...(paymentMethod === 'carta' ? { provider: 'stripe' as const } : {}),
     },
     items,
     subtotal,
@@ -246,6 +254,10 @@ export function advanceOrder(
   const currentIndex = ORDER_STAGES.indexOf(order.stage);
   if (targetIndex <= currentIndex) {
     return { order, changed: false, enteredDispatch: false };
+  }
+
+  if (order.payment.method === 'carta' && order.payment.state !== 'paid') {
+    throw new OrderError(409, 'Pagamento con carta non ancora completato: la cucina non può avviare l’ordine.');
   }
 
   const at = now.toISOString();
