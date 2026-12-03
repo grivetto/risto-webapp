@@ -1,0 +1,273 @@
+import { useState } from 'react';
+import { Bike, Check, CheckCircle2, FastForward, MapPin, PlusCircle, RotateCcw } from 'lucide-react';
+import type { ConfirmedOrder } from '../types';
+import { formatEuro } from '../utils/format';
+
+interface CourierConfirmationProps {
+  order: ConfirmedOrder | null;
+  loading: boolean;
+  errorMessage: string;
+  onRetry: () => void;
+  onAdvanceStage: () => Promise<void>;
+  onStartNewOrder: () => void;
+}
+
+const STAGE_DETAILS = [
+  {
+    key: 'confermato',
+    title: 'Comanda accettata',
+    desc: 'Ordine ricevuto dal banco di Via Michele Lessona 41/C.',
+  },
+  {
+    key: 'forno',
+    title: 'Forno e spiedo',
+    desc: 'Pizze e kebab in cottura espressa sul momento.',
+  },
+  {
+    key: 'corriere',
+    title: 'Corriere in arrivo',
+    desc: 'Borsa termica sigillata in viaggio verso casa tua.',
+  },
+  {
+    key: 'consegnato',
+    title: 'Consegnato',
+    desc: 'Il corriere è arrivato al tuo citofono. Buon appetito!',
+  },
+];
+
+export function CourierConfirmation({
+  order,
+  loading,
+  errorMessage,
+  onRetry,
+  onAdvanceStage,
+  onStartNewOrder,
+}: CourierConfirmationProps) {
+  const [advancing, setAdvancing] = useState(false);
+
+  if (loading) {
+    return (
+      <section aria-busy="true" aria-label="Caricamento stato consegna">
+        <div className="state-card">
+          <h2>Sincronizzazione col corriere…</h2>
+          <p>Stiamo recuperando i dettagli aggiornati della comanda.</p>
+        </div>
+      </section>
+    );
+  }
+
+  if (errorMessage || !order) {
+    return (
+      <section aria-label="Ordine non trovato">
+        <div className="state-card">
+          <h2>Comanda non trovata</h2>
+          <p>{errorMessage || 'Non è stato possibile leggere il riepilogo dell’ordine.'}</p>
+          <div style={{ display: 'inline-flex', gap: '10px', flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn--soft" onClick={onRetry}>
+              <RotateCcw width={16} height={16} aria-hidden="true" />
+              <span>Riprova</span>
+            </button>
+            <button type="button" className="btn btn--outline" onClick={onStartNewOrder}>
+              Torna al menù
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const progressPct = [12, 44, 78, 100][order.stageIndex] ?? 12;
+  const remainingMinutes = [order.estimatedMinutes, 20, 8, 0][order.stageIndex] ?? 25;
+
+  const handleStepForward = async () => {
+    setAdvancing(true);
+    await onAdvanceStage();
+    setAdvancing(false);
+  };
+
+  return (
+    <section aria-labelledby="confirm-main-head">
+      <div className="confirm-hero" role="status" aria-live="polite">
+        <div className="confirm-hero__left">
+          <div className="confirm-hero__check">
+            <CheckCircle2 width={28} height={28} aria-hidden="true" />
+          </div>
+          <div>
+            <h1 id="confirm-main-head">
+              {order.stage === 'consegnato'
+                ? `Ordine ${order.id} consegnato!`
+                : `Ordine ${order.id} confermato · Il corriere ${order.courier.firstName} ti porterà il cibo`}
+            </h1>
+            <p>{order.payment.statusLabel}</p>
+          </div>
+        </div>
+
+        <span className="eta-pill">
+          {remainingMinutes === 0 ? 'Consegnato ora' : `Arrivo stimato: ${remainingMinutes} min`}
+        </span>
+      </div>
+
+      <div className="dispatch-grid">
+        <div className="surface-card">
+          <div className="surface-card__head">
+            <div>
+              <h2>Stato della consegna</h2>
+              <p style={{ marginTop: '4px', fontSize: '0.88rem', color: 'var(--ink-secondary)' }}>
+                Da {order.originAddress} a {order.customer.streetAddress}, {order.customer.zone}
+              </p>
+            </div>
+
+            {order.stageIndex < 3 && (
+              <button
+                type="button"
+                className="btn btn--soft"
+                disabled={advancing}
+                onClick={handleStepForward}
+              >
+                <FastForward width={15} height={15} aria-hidden="true" />
+                <span>{advancing ? 'Avanzamento…' : 'Simula passo corriere'}</span>
+              </button>
+            )}
+          </div>
+
+          <ol className="timeline-steps" aria-label="Fasi della consegna">
+            {STAGE_DETAILS.map((step, index) => {
+              const isCurrent = index === order.stageIndex;
+              const isDone = index < order.stageIndex;
+              const cls = [
+                'timeline-step',
+                isCurrent ? 'timeline-step--current' : '',
+                isDone ? 'timeline-step--done' : '',
+              ]
+                .filter(Boolean)
+                .join(' ');
+
+              return (
+                <li key={step.key} className={cls} aria-current={isCurrent ? 'step' : undefined}>
+                  <span className="timeline-step__num">
+                    {isDone ? <Check width={14} height={14} aria-hidden="true" /> : index + 1}
+                  </span>
+                  <h3>{step.title}</h3>
+                  <p>{step.desc}</p>
+                </li>
+              );
+            })}
+          </ol>
+
+          <div
+            className="route-visualizer"
+            role="group"
+            aria-label={`Percorso consegna da ${order.originAddress} a ${order.customer.streetAddress}`}
+          >
+            <div className="route-visualizer__top">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <Bike width={17} height={17} aria-hidden="true" />
+                <span>Corriere {order.courier.firstName}</span>
+              </span>
+              <span className="figure-num" style={{ color: 'var(--brand-ember)' }}>
+                {progressPct}% completato
+              </span>
+            </div>
+
+            <div className="route-rail" aria-hidden="true">
+              <div className="route-rail__fill" style={{ width: `${progressPct}%` }} />
+              <div className="route-rail__pin" style={{ left: `${progressPct}%` }}>
+                <Bike width={15} height={15} aria-hidden="true" />
+              </div>
+            </div>
+
+            <div className="route-visualizer__ends">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <MapPin width={14} height={14} aria-hidden="true" />
+                Forno: Via Lessona 41/C
+              </span>
+              <span>Destinazione: {order.customer.streetAddress}</span>
+            </div>
+          </div>
+
+          <div className="courier-info-grid">
+            <div className="info-tile">
+              <div className="info-tile__label">Corriere incaricato</div>
+              <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>
+                {order.courier.firstName} · {order.courier.vehicle}
+              </div>
+              <p style={{ marginTop: '4px', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+                {order.courier.dispatchNote}
+              </p>
+            </div>
+
+            <div className="info-tile">
+              <div className="info-tile__label">Dati citofono e orario</div>
+              <div style={{ fontWeight: 700, fontSize: '0.96rem' }}>
+                {order.customer.name} ({order.customer.doorbell})
+              </div>
+              <p style={{ marginTop: '4px', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+                Tel. {order.customer.phone} · {order.customer.deliverySlot}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="surface-card">
+          <div className="surface-card__head">
+            <h2>Riepilogo scontrino</h2>
+            <span className="badge badge--basil">{order.id}</span>
+          </div>
+
+          <table className="receipt-table" aria-label="Dettaglio piatti ordinati">
+            <thead>
+              <tr>
+                <th scope="col">Piatto</th>
+                <th scope="col" className="cell-num">
+                  Q.tà
+                </th>
+                <th scope="col" className="cell-num">
+                   Subtotale
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {order.items.map((item) => (
+                <tr key={item.lineId}>
+                  <td>
+                    <strong>{item.name}</strong>
+                    {(item.selectedChoices.length > 0 || item.kitchenNote) && (
+                      <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', marginTop: '2px' }}>
+                        {item.selectedChoices.join(' · ')}
+                        {item.selectedChoices.length > 0 && item.kitchenNote ? ' — ' : ''}
+                        {item.kitchenNote ? `Nota: ${item.kitchenNote}` : ''}
+                      </div>
+                    )}
+                  </td>
+                  <td className="cell-num">{item.quantity}</td>
+                  <td className="cell-num">{formatEuro(item.unitPrice * item.quantity)}</td>
+                </tr>
+              ))}
+              <tr>
+                <td>Consegna a domicilio</td>
+                <td className="cell-num">1</td>
+                <td className="cell-num">{order.deliveryFee === 0 ? 'Gratuita' : formatEuro(order.deliveryFee)}</td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>Totale pagato</strong>
+                </td>
+                <td className="cell-num" />
+                <td className="cell-num">
+                  <strong style={{ fontSize: '1.08rem' }}>{formatEuro(order.total)}</strong>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div style={{ marginTop: '22px' }}>
+            <button type="button" className="btn btn--primary" onClick={onStartNewOrder}>
+              <PlusCircle width={18} height={18} aria-hidden="true" />
+              <span>Fai un altro ordine</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

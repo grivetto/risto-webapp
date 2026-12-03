@@ -1,0 +1,63 @@
+:root {
+  color-scheme: light;
+
+  /* Palette calda da forno artigianale e gastronomia mediterranea */
+  --bg-canvas: #fbf7f0;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f4ede2;
+  --bg-elevated: #fffcf7;
+  --bg-hero: #18120e;
+  --bg-hero-card: rgba(255, 248, 238, 0.08);
+
+  --ink-primary: #1e1611;
+  --ink-secondary: #5c4e44;
+  --ink-muted: #7e6f64;
+  --ink-on-dark: #fcf8f2;
+  --ink-on-dark-muted: #d4c6b8;
+
+  --border-soft: #e8dfd2;
+  --border-strong: #d4c5b2;
+  --border-on-dark: rgba(255, 244, 230, 0.14);
+
+  /* Accenti gastronomici: Rosso Brace, Oro Crosta, Verde Basilico */
+  --brand-ember: #d93f1c;
+  --brand-ember-hover: #be3212;
+  --brand-ember-soft: #fdece7;
+  --brand-ember-border: #f5bfb0;
+
+  --brand-gold: #d98a16;
+  --brand-gold-soft: #fef5e4;
+  --brand-gold-ink: #855105;
+
+  --brand-basil: #1f6e42;
+  --brand-basil-soft: #e7f5ed;
+
+  --danger: #c62828;
+  --danger-soft: #fdeaea;
+
+  /* Tipografia */
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+
+  /* Raggi e ombreggiature morbide stratificate */
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 26px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 2px 8px rgba(30, 22, 17, 0.05), 0 1px 2px rgba(30, 22, 17, 0.04);
+  --shadow-md: 0 12px 30px -6px rgba(30, 22, 17, 0.09), 0 4px 10px -2px rgba(30, 22, 17, 0.04);
+  --shadow-lg: 0 22px 48px -12px rgba(30, 22, 17, 0.15), 0 6px 16px -4px rgba(30, 22, 17, 0.06);
+  --shadow-ember: 0 10px 24px -4px rgba(217, 63, 28, 0.36);
+
+  --container: 1320px;
+  --gutter: 28px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (max-width: 48rem) {
+  :root {
+    --gutter: 16px;
+  }
+}
