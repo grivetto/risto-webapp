@@ -9,7 +9,7 @@ import { DEFAULT_RESTAURANT_SLUG } from '../../src/data/restaurants';
 
 const TEST_DIR = path.resolve(process.cwd(), '.test-data');
 const ORDERS_FILE = path.join(TEST_DIR, 'orders.json');
-const PIN = '2468';
+const PIN = '2603';
 
 let server: Server;
 let baseUrl = '';
@@ -254,6 +254,20 @@ describe('area cucina', () => {
       headers: kitchenHeaders(cookie),
     });
     expect(session.body.authenticated).toBe(true);
+  });
+
+  it('usa il PIN predefinito 2603 quando KITCHEN_PIN non è impostato', async () => {
+    delete process.env.KITCHEN_PIN;
+    try {
+      const res = await api('/api/kitchen/login', {
+        method: 'POST',
+        body: JSON.stringify({ pin: '2603' }),
+        headers: { 'x-forwarded-for': '10.3.3.3' },
+      });
+      expect(res.status).toBe(200);
+    } finally {
+      process.env.KITCHEN_PIN = PIN;
+    }
   });
 
   it('richiede autenticazione per le comande', async () => {

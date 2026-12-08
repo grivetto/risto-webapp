@@ -9,7 +9,7 @@ import { __setStripeFetchForTests, type StripeCheckoutSession } from '../payment
 
 const TEST_DIR = path.resolve(process.cwd(), '.test-data-payments');
 const ORDERS_FILE = path.join(TEST_DIR, 'orders.json');
-const PIN = '2468';
+const PIN = '2603';
 const WEBHOOK_SECRET = 'whsec_test_risto';
 
 let server: Server;
