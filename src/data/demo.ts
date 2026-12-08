@@ -155,3 +155,4 @@ export const DEMO_RESTAURANT: RestaurantConfig = {
     },
   ],
 };
+
