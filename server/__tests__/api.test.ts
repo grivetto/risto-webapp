@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { handleApiRequest } from '../apiHandler';
 import { normalizePhone } from '../whatsapp';
+import { DEFAULT_RESTAURANT_SLUG } from '../../src/data/restaurants';
 
 const TEST_DIR = path.resolve(process.cwd(), '.test-data');
 const ORDERS_FILE = path.join(TEST_DIR, 'orders.json');
@@ -41,18 +42,18 @@ async function api<T = unknown>(pathname: string, init?: RequestInit): Promise<A
 
 function validPayload(overrides: Record<string, unknown> = {}) {
   return {
-    restaurantSlug: 'pizza-da-omar',
+    restaurantSlug: 'demo',
     customerName: 'Mario Rossi',
     streetAddress: 'Corso Monte Grappa 84',
     doorbell: 'Scala A, int. 6',
-    zone: 'Parella / Via Lessona',
+    zone: 'Centro',
     phone: '347 812 9045',
     deliverySlot: 'Subito (25/35 min)',
     paymentMethod: 'contanti',
     cashNote: 'Banconota da 20',
     items: [
-      { itemId: 'piadina-kebab', quantity: 1, selectedOptionIds: ['yogurt-piccante'], kitchenNote: '' },
-      { itemId: 'piatto-kebab', quantity: 1, selectedOptionIds: ['yogurt-piccante'], kitchenNote: '' },
+      { itemId: 'piatto-della-casa', quantity: 1, selectedOptionIds: ['classica'], kitchenNote: '' },
+      { itemId: 'piatto-ricco', quantity: 1, selectedOptionIds: ['classica'], kitchenNote: '' },
     ],
     ...overrides,
   };
@@ -139,7 +140,7 @@ describe('POST /api/orders', () => {
       customer: { phone: string };
       items: Array<{ unitPrice: number; name: string }>;
     };
-    expect(order.id).toBe('OMR-4101');
+    expect(order.id).toBe('ORD-4101');
     expect(order.stage).toBe('confermato');
     expect(order.subtotal).toBe(17.5);
     expect(order.deliveryFee).toBe(2);
@@ -153,9 +154,9 @@ describe('POST /api/orders', () => {
     const payload = validPayload({
       items: [
         {
-          itemId: 'piadina-kebab',
+          itemId: 'piatto-della-casa',
           quantity: 2,
-          selectedOptionIds: ['yogurt-piccante'],
+          selectedOptionIds: ['classica'],
           unitPrice: 0.01,
         },
       ],
@@ -170,7 +171,7 @@ describe('POST /api/orders', () => {
 
   it('rifiuta una scelta obbligatoria mancante', async () => {
     const payload = validPayload({
-      items: [{ itemId: 'piadina-kebab', quantity: 1, selectedOptionIds: [] }],
+      items: [{ itemId: 'piatto-della-casa', quantity: 1, selectedOptionIds: [] }],
     });
     const res = await api<{ error: string }>('/api/orders', {
       method: 'POST',
@@ -185,7 +186,7 @@ describe('POST /api/orders', () => {
       method: 'POST',
       body: JSON.stringify(
         validPayload({
-          items: [{ itemId: 'piadina-kebab', quantity: 1, selectedOptionIds: ['salsa-inventata'] }],
+          items: [{ itemId: 'piatto-della-casa', quantity: 1, selectedOptionIds: ['salsa-inventata'] }],
         })
       ),
     });
@@ -195,7 +196,7 @@ describe('POST /api/orders', () => {
       method: 'POST',
       body: JSON.stringify(
         validPayload({
-          items: [{ itemId: 'acqua-50', quantity: 1, selectedOptionIds: [] }],
+          items: [{ itemId: 'acqua', quantity: 1, selectedOptionIds: [] }],
         })
       ),
     });
@@ -358,38 +359,19 @@ describe('area cucina', () => {
 });
 
 describe('multi-locale', () => {
-  it('crea ordini Namaste con prefisso NMS, prezzi del suo menù e i suoi corrieri', async () => {
-    const res = await api<Record<string, unknown>>('/api/orders', {
-      method: 'POST',
-      body: JSON.stringify(
-        validPayload({
-          restaurantSlug: 'namaste-india',
-          zone: 'Pozzo Strada',
-          items: [
-            { itemId: 'butter-chicken', quantity: 1, selectedOptionIds: ['medio', 'garlic-nan'] },
-            { itemId: 'chicken-tikka-biryani', quantity: 1, selectedOptionIds: [] },
-          ],
-        })
-      ),
-    });
-    expect(res.status).toBe(201);
-    const order = res.body as { id: string; restaurantName: string; subtotal: number; courier: { firstName: string } };
-    expect(order.id).toBe('NMS-4101');
-    expect(order.restaurantName).toBe('Namaste');
-    expect(order.subtotal).toBe(17.5); // 8,00 + 2,50 naan + 7,00
-    expect(['Arjun', 'Luca', 'Ravi']).toContain(order.courier.firstName);
-  });
-
   it('usa RESTAURANT_SLUG come locale predefinito di /api/restaurant', async () => {
-    process.env.RESTAURANT_SLUG = 'namaste-india';
+    process.env.RESTAURANT_SLUG = 'demo';
     try {
       const res = await api<{ slug: string; branding: { couriers: unknown[] } }>('/api/restaurant');
-      expect(res.body.slug).toBe('namaste-india');
+      expect(res.body.slug).toBe('demo');
       expect(res.body.branding.couriers.length).toBeGreaterThan(0);
     } finally {
       delete process.env.RESTAURANT_SLUG;
     }
-    const omar = await api<{ slug: string }>('/api/restaurant');
-    expect(omar.body.slug).toBe('pizza-da-omar');
+  });
+
+  it('senza RESTAURANT_SLUG usa il locale predefinito del branch', async () => {
+    const res = await api<{ slug: string }>('/api/restaurant');
+    expect(res.body.slug).toBe(DEFAULT_RESTAURANT_SLUG);
   });
 });

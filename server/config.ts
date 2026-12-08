@@ -73,7 +73,7 @@ export function getConfig(): AppConfig {
   };
 }
 
-/** Locale servito da questa istanza: RESTAURANT_SLUG=namaste-india su Cloud Run. */
+/** Locale servito da questa istanza: es. RESTAURANT_SLUG=<slug> su Cloud Run (facoltativo nei branch cliente). */
 export function getDefaultSlug(): string {
   const fromEnv = env('RESTAURANT_SLUG');
   return fromEnv && RESTAURANTS[fromEnv] ? fromEnv : DEFAULT_RESTAURANT_SLUG;

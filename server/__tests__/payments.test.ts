@@ -34,7 +34,7 @@ function fakeStripeFetch(
   }
   if (url.endsWith('/v1/checkout/sessions')) {
     lastCreateParams = new URLSearchParams(String(init?.body || ''));
-    const orderId = lastCreateParams.get('client_reference_id') || 'OMR-?';
+    const orderId = lastCreateParams.get('client_reference_id') || 'ORD-?';
     currentSession = {
       id: 'cs_test_123',
       url: 'https://checkout.stripe.com/c/pay/cs_test_123',
@@ -73,15 +73,15 @@ async function api<T = unknown>(pathname: string, init?: RequestInit): Promise<{
 
 function cardPayload() {
   return {
-    restaurantSlug: 'pizza-da-omar',
+    restaurantSlug: 'demo',
     customerName: 'Anna Bianchi',
     streetAddress: 'Via Nizza 20',
     doorbell: 'Scala A',
-    zone: 'Parella / Via Lessona',
+    zone: 'Centro',
     phone: '347 999 8877',
     deliverySlot: 'Subito',
     paymentMethod: 'carta',
-    items: [{ itemId: 'piadina-kebab', quantity: 2, selectedOptionIds: ['yogurt-piccante'] }],
+    items: [{ itemId: 'piatto-della-casa', quantity: 2, selectedOptionIds: ['classica'] }],
   };
 }
 
@@ -164,7 +164,7 @@ afterEach(() => {
 describe('pagamento con carta (Stripe Checkout)', () => {
   it('crea un ordine pending e restituisce il link di pagamento', async () => {
     const order = await createCardOrder();
-    expect(order.id).toBe('OMR-4101');
+    expect(order.id).toBe('ORD-4101');
     expect(order.checkoutUrl).toBe('https://checkout.stripe.com/c/pay/cs_test_123');
 
     const view = await api<{ payment: { state: string; provider: string; checkoutSessionId: string } }>(
@@ -179,7 +179,7 @@ describe('pagamento con carta (Stripe Checkout)', () => {
     expect(lastCreateParams?.get('line_items[0][price_data][unit_amount]')).toBe('750');
     expect(lastCreateParams?.get('line_items[1][price_data][unit_amount]')).toBe('200');
     expect(lastCreateParams?.get('mode')).toBe('payment');
-    expect(lastCreateParams?.get('client_reference_id')).toBe('OMR-4101');
+    expect(lastCreateParams?.get('client_reference_id')).toBe('ORD-4101');
   });
 
   it('blocca la cucina finché il pagamento non è completato', async () => {

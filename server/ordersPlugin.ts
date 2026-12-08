@@ -9,7 +9,7 @@ export function ordersApiPlugin(): Plugin {
   };
 
   return {
-    name: 'pizza-da-omar-orders-api',
+    name: 'risto-orders-api',
     configureServer(server) {
       server.middlewares.use(middleware);
     },

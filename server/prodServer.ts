@@ -83,6 +83,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Risto webapp (${process.env.RESTAURANT_SLUG || 'pizza-da-omar'}) listening on http://0.0.0.0:${PORT}`);
+  console.log(`Risto webapp (${process.env.RESTAURANT_SLUG || 'predefinito'}) listening on http://0.0.0.0:${PORT}`);
 });
 

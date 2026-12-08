@@ -2,7 +2,7 @@
 
 Piattaforma web di ordinazione diretta per ristoranti, pizzerie e locali con consegna a domicilio. Ogni locale è definito da un file di configurazione: la stessa applicazione serve più insegne, menu, zone di consegna e regole di prezzo senza fork del codice.
 
-La prima configurazione inclusa è **Pizza da Omar** (Torino, Via Michele Lessona 41/C), usata come deploy di riferimento.
+Il branch `main` contiene lo **scheletro** dell'applicazione con un locale demo. Ogni cliente ha un **branch dedicato** con i propri dati, foto e personalizzazioni (vedi [Clienti e branch](#clienti-e-branch)).
 
 - Web app cliente: menu illustrato, personalizzazione piatti, vassoio, ordine minimo, consegna gratuita, tracciamento.
 - Pagamenti alla consegna (contanti, POS, Satispay) o online con carta tramite Stripe Checkout.
@@ -22,7 +22,7 @@ La prima configurazione inclusa è **Pizza da Omar** (Torino, Via Michele Lesson
 - [Sicurezza](#sicurezza)
 - [Test e build](#test-e-build)
 - [Deploy su Cloud Run](#deploy-su-cloud-run)
-- [Aggiungere un locale](#aggiungere-un-locale)
+- [Clienti e branch](#clienti-e-branch)
 - [Limiti noti](#limiti-noti)
 
 ## Flusso ordine
@@ -253,14 +253,6 @@ gcloud run deploy <servizio> \
 
 Il service account di runtime deve avere accesso al bucket (`roles/storage.objectAdmin` sul bucket). In alternativa usare Secret Manager per PIN e token.
 
-## Aggiungere un locale
-
-1. Aggiungere una voce in `src/data/restaurants.ts` con slug, anagrafica, regole commerciali, `deliveryZones` e `deliveryZoneMinutes`.
-2. Definire categorie e piatti con `optionGroups` (single/multi, prezzi extra).
-3. Aprire il locale con `?locale=<slug>`.
-
-Nessun'altra modifica è necessaria: API, cucina e tracciamento sono condivisi. L'area cucina mostra le comande di tutti i locali configurati; per una separazione per sede serve un filtro `restaurantSlug` (estensione prevista).
-
 ## Limiti noti
 
 - Persistenza single-instance su file; per più istanze serve un database.
@@ -269,14 +261,56 @@ Nessun'altra modifica è necessaria: API, cucina e tracciamento sono condivisi. 
 - Invio WhatsApp reale subordinato a credenziali Meta/Twilio e, per messaggi business-initiated, a un template approvato.
 - Assegnazione corriere rotatoria di demo; nessuna integrazione con flotte o app rider.
 
-## Più locali sulla stessa base
+## Clienti e branch
 
-Ogni locale è un oggetto in `src/data/` (menù, colori, caratteri, testi, corrieri, prefisso ordini) registrato in `RESTAURANTS`.
-Ogni servizio Cloud Run serve un locale scelto con la variabile `RESTAURANT_SLUG`; in sviluppo si cambia locale con `?locale=<slug>`.
-
-| Locale | Slug | Servizio Cloud Run |
+| Branch | Contenuto | Servizio Cloud Run |
 | --- | --- | --- |
-| Pizza da Omar | `pizza-da-omar` (predefinito) | `pizza-da-omar` |
-| Namaste Ristorante Indiano | `namaste-india` | `namaste-india` |
+| `main` | Scheletro dell'app con il locale demo (`src/data/demo.ts`) | nessuno |
+| `pizza-da-omar` | Pizza da Omar, Torino: locale pilota con cui è stata sviluppata l'app | `pizza-da-omar` |
+| `namaste-india` | Namaste Ristorante Indiano, Torino: primo cliente successivo | `namaste-india` |
 
-I dati di Namaste (menù, prezzi, orari, contatti) vengono da https://namasteindia.it.com/. Costi e zone di consegna sono valori di prova da confermare col locale. Le foto in `public/images/namaste/` sono generate, non del ristorante.
+### Regola
+
+- Su `main` va solo ciò che serve a **tutti** i clienti: componenti, server, pagamenti, cucina, test generici.
+- In un branch cliente vanno solo i **suoi** file:
+  - `src/data/<slug>.ts`: anagrafica, menù, prezzi, zone, colori, caratteri, testi, corrieri, prefisso ordini;
+  - `public/images/<slug>/`: foto;
+  - `server/__tests__/<slug>.test.ts`: test del cliente;
+  - `src/data/client.ts`: l'**unico** file condiviso che il branch modifica, per registrare il cliente.
+- Una personalizzazione che diventa utile a tutti si porta su `main` in forma generica (configurabile), non copiando codice del cliente.
+
+### Nuovo cliente
+
+```bash
+git checkout main && git pull
+git checkout -b <slug-cliente>
+cp src/data/demo.ts src/data/<slug-cliente>.ts      # poi personalizza
+mkdir -p public/images/<slug-cliente>               # foto del locale
+# in src/data/client.ts:
+#   import { CLIENTE } from './<slug-cliente>';
+#   export const CLIENT_RESTAURANTS: RestaurantConfig[] = [CLIENTE];
+npm test && npm run build
+git push -u origin <slug-cliente>
+```
+
+Il locale demo resta registrato anche nei branch cliente perché i test generici lo usano (`slug: 'demo'`).
+
+### Aggiornare un cliente con le novità dello scheletro
+
+```bash
+git checkout <slug-cliente>
+git merge main        # i conflitti sono rari: il cliente tocca solo client.ts e file propri
+npm test
+```
+
+### Pubblicare un cliente
+
+Il deploy di un cliente si fa **sempre dal suo branch**, mai da `main`:
+
+```bash
+git checkout <slug-cliente>
+gcloud run deploy <slug-cliente> --source . --region europe-west1 --allow-unauthenticated \
+  --update-env-vars KITCHEN_PIN=<pin>,SESSION_SECRET=<segreto>,PUBLIC_BASE_URL=https://<url-servizio>
+```
+
+Usare `--update-env-vars` (non `--set-env-vars`) per non cancellare variabili già presenti, come le chiavi Stripe del cliente.
