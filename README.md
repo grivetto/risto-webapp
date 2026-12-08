@@ -262,17 +262,17 @@ risto-webapp/
 git clone https://github.com/grivetto/risto-webapp.git
 cd risto-webapp
 npm install
-KITCHEN_PIN=2468 npm run dev
+KITCHEN_PIN=2603 npm run dev
 ```
 
 | Pagina | Indirizzo |
 | --- | --- |
 | 🛒 Web app cliente | http://127.0.0.1:5173 |
-| 👨‍🍳 Area cucina | http://127.0.0.1:5173/cucina (PIN `2468`) |
+| 👨‍🍳 Area cucina | http://127.0.0.1:5173/cucina (PIN `2603`) |
 | 🔁 Altro locale dello stesso branch | http://127.0.0.1:5173/?locale=demo |
 
 > [!TIP]
-> Senza `KITCHEN_PIN` l'area cucina risponde `503`. Senza `STRIPE_SECRET_KEY` il pagamento con carta non compare e restano contanti, POS e Satispay.
+> Il PIN predefinito dell'area cucina è `2603` (personalizzabile con `KITCHEN_PIN`). Senza `STRIPE_SECRET_KEY` il pagamento con carta non compare e restano contanti, POS e Satispay.
 
 ### Comandi
 
@@ -377,7 +377,7 @@ gcloud run deploy <slug-cliente> \
   --max-instances=1 \
   --add-volume name=orders,type=cloud-storage,bucket=<bucket-ordini> \
   --add-volume-mount volume=orders,mount-path=/mnt/orders \
-  --set-env-vars ORDERS_FILE=/mnt/orders/orders.json,KITCHEN_PIN=<pin>,SESSION_SECRET=<segreto>,PUBLIC_BASE_URL=https://<dominio>
+  --set-env-vars ORDERS_FILE=/mnt/orders/orders.json,KITCHEN_PIN=2603,SESSION_SECRET=<segreto>,PUBLIC_BASE_URL=https://<dominio>
 ```
 
 **Aggiornamenti successivi:**
@@ -406,7 +406,7 @@ Il service account di runtime deve avere `roles/storage.objectAdmin` sul bucket 
 | `RESTAURANT_SLUG` | primo cliente del branch | Locale servito dall'istanza. Facoltativo nei branch cliente. |
 | `PORT` | `8080` | Porta HTTP del server di produzione. |
 | `ORDERS_FILE` | `data/orders.json` · `/tmp/orders-<slug>.json` su Cloud Run | Percorso del file ordini. In produzione usare un volume persistente. |
-| `KITCHEN_PIN` | — | PIN numerico dell'area cucina. **Obbligatorio** per abilitarla. |
+| `KITCHEN_PIN` | `2603` | PIN numerico dell'area cucina. |
 | `SESSION_SECRET` | derivato dal PIN | Chiave HMAC del cookie di sessione cucina. Consigliata esplicita. |
 | `PUBLIC_BASE_URL` | origine della richiesta | Base URL per i link di pagamento e di tracciamento. |
 | `STRIPE_SECRET_KEY` | — | Abilita il pagamento con carta. |

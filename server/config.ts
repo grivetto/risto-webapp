@@ -2,6 +2,8 @@ import path from 'node:path';
 import { DEFAULT_RESTAURANT_SLUG, RESTAURANTS } from '../src/data/restaurants';
 import type { RestaurantConfig } from '../src/types';
 
+export const DEFAULT_KITCHEN_PIN = '2603';
+
 export interface AppConfig {
   ordersFile: string;
   kitchenPin: string;
@@ -44,7 +46,7 @@ export function getConfig(): AppConfig {
 
   return {
     ordersFile: env('ORDERS_FILE') || defaultOrdersFile,
-    kitchenPin: env('KITCHEN_PIN'),
+    kitchenPin: env('KITCHEN_PIN') || DEFAULT_KITCHEN_PIN,
     sessionSecret: env('SESSION_SECRET'),
     sessionTtlMs: 12 * 60 * 60 * 1000,
     publicBaseUrl: env('PUBLIC_BASE_URL').replace(/\/+$/, ''),
