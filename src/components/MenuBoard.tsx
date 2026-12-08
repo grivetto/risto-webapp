@@ -96,7 +96,7 @@ export function MenuBoard({
       <section aria-busy="true" aria-label="Caricamento del menù">
         <div className="state-card">
           <h2>Prepariamo il menù del giorno</h2>
-          <p>Stiamo caricando pizze, kebab e disponibilità in tempo reale da Via Michele Lessona 41/C.</p>
+          <p>Stiamo caricando il menù e le disponibilità in tempo reale dalla cucina.</p>
           <div className="skeleton-grid">
             <div className="skeleton-card" />
             <div className="skeleton-card" />

@@ -10,7 +10,7 @@ import {
   loginRateLimited,
   resetLoginAttempts,
 } from './auth';
-import { getConfig, getRestaurant } from './config';
+import { getConfig, getDefaultSlug, getRestaurant } from './config';
 import { formatRomeClock } from './eta';
 import {
   applyStripeSession,
@@ -169,7 +169,7 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
     if (req.method === 'GET' && parsed.pathname === '/api/health') {
       sendJson(res, 200, {
         status: 'ok',
-        service: 'pizza-da-omar',
+        service: getDefaultSlug(),
         time: new Date().toISOString(),
         kitchenConfigured: Boolean(getConfig().kitchenPin),
         stripe: { configured: isStripeConfigured() },
@@ -532,7 +532,7 @@ export async function handleApiRequest(req: IncomingMessage, res: ServerResponse
         sendJson(res, 400, { error: 'Numero di destinazione non valido (usa +39…).' });
         return true;
       }
-      const text = `Test WhatsApp da Pizza da Omar · ${formatRomeClock(new Date().toISOString())}. Canale configurato correttamente.`;
+      const text = `Test WhatsApp da ${getRestaurant().name} · ${formatRomeClock(new Date().toISOString())}. Canale configurato correttamente.`;
       const { outcome, recipient } = await sendWhatsAppText(to, text);
       sendJson(res, outcome.status === 'failed' ? 502 : 200, {
         outcome,

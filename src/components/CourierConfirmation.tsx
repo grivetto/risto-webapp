@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { AlertCircle, Bike, Check, CheckCircle2, Clock, CreditCard, MapPin, PlusCircle, RotateCcw } from 'lucide-react';
-import type { ConfirmedOrder } from '../types';
+import type { ConfirmedOrder, RestaurantConfig } from '../types';
 import { formatEuro } from '../utils/format';
 
 interface CourierConfirmationProps {
+  restaurant: RestaurantConfig | null;
   order: ConfirmedOrder | null;
   trackingToken: string;
   loading: boolean;
@@ -12,33 +13,28 @@ interface CourierConfirmationProps {
   onStartNewOrder: () => void;
 }
 
-const STAGE_DETAILS = [
-  {
-    key: 'confermato',
-    title: 'Ordine ricevuto',
-    desc: 'La comanda è arrivata al banco di Via Michele Lessona 41/C.',
-  },
-  {
-    key: 'in_cucina',
-    title: 'In cucina',
-    desc: 'La cucina ha preso in carico il tuo ordine e sta preparando tutto.',
-  },
-  {
-    key: 'pronto',
-    title: 'Piatto pronto',
-    desc: 'Tutto pronto e imbustato: il corriere sta ritirando la borsa termica.',
-  },
-  {
-    key: 'corriere',
-    title: 'In consegna',
-    desc: 'Il corriere è in strada verso di te. Ti abbiamo inviato l’orario su WhatsApp.',
-  },
-  {
-    key: 'consegnato',
-    title: 'Consegnato',
-    desc: 'Il corriere è arrivato al tuo citofono. Buon appetito!',
-  },
-];
+function stageDetails(restaurant: RestaurantConfig | null) {
+  const pickup = restaurant?.branding.kitchen.pickupPoint ?? restaurant?.address ?? 'del locale';
+  return [
+    { key: 'confermato', title: 'Ordine ricevuto', desc: `La comanda è arrivata al banco di ${pickup}.` },
+    {
+      key: 'in_cucina',
+      title: 'In cucina',
+      desc: restaurant?.branding.kitchen.prepText ?? 'La cucina ha preso in carico il tuo ordine.',
+    },
+    {
+      key: 'pronto',
+      title: 'Piatto pronto',
+      desc: 'Tutto pronto e imbustato: il corriere sta ritirando la borsa termica.',
+    },
+    {
+      key: 'corriere',
+      title: 'In consegna',
+      desc: 'Il corriere è in strada verso di te. Ti abbiamo inviato l’orario su WhatsApp.',
+    },
+    { key: 'consegnato', title: 'Consegnato', desc: 'Il corriere è arrivato al tuo citofono. Buon appetito!' },
+  ];
+}
 
 const PROGRESS = [8, 32, 58, 82, 100];
 
@@ -51,6 +47,7 @@ function formatClock(iso: string): string {
 }
 
 export function CourierConfirmation({
+  restaurant,
   order,
   trackingToken,
   loading,
@@ -117,6 +114,7 @@ export function CourierConfirmation({
 
   const needsPayment = order.payment.method === 'carta' && order.payment.state !== 'paid';
   const progressPct = PROGRESS[order.stageIndex] ?? 8;
+  const STAGE_DETAILS = stageDetails(restaurant);
   const currentStage = STAGE_DETAILS[order.stageIndex] ?? STAGE_DETAILS[0];
   const dispatchReceipt = order.whatsapp.find(
     (receipt) => receipt.kind === 'dispatch' && receipt.status === 'sent' && receipt.provider !== 'console'
@@ -127,7 +125,7 @@ export function CourierConfirmation({
       ? 'Consegnato'
       : order.etaAt && order.etaMinutes
         ? `Arrivo stimato: ${formatClock(order.etaAt)} · ${order.etaMinutes} min`
-        : `Consegna stimata: 25 – 35 min`;
+        : `Consegna stimata: ${order.estimatedMinutes ? `${Math.max(order.estimatedMinutes - 10, 10)} – ${order.estimatedMinutes}` : '25 – 35'} min`;
 
   return (
     <section aria-labelledby="confirm-main-head">
@@ -231,7 +229,7 @@ export function CourierConfirmation({
             <div className="route-visualizer__ends">
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                 <MapPin width={14} height={14} aria-hidden="true" />
-                Forno: Via Lessona 41/C
+                Partenza: {order.originAddress}
               </span>
               <span>Destinazione: {order.customer.streetAddress}</span>
             </div>

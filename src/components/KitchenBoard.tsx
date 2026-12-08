@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { ConfirmedOrder, OrderStage } from '../types';
 import { formatEuro } from '../utils/format';
+import { applyBranding, fetchRestaurant } from '../branding';
 
 interface SessionInfo {
   authenticated: boolean;
@@ -40,7 +41,7 @@ const NEXT_ACTION: Partial<Record<OrderStage, ActionDef>> = {
 
 const COLUMNS: Array<{ stage: OrderStage; title: string; hint: string }> = [
   { stage: 'confermato', title: 'Nuovi ordini', hint: 'Da accettare' },
-  { stage: 'in_cucina', title: 'In preparazione', hint: 'Al forno / spiedo' },
+  { stage: 'in_cucina', title: 'In preparazione', hint: 'In cottura' },
   { stage: 'pronto', title: 'Pronti', hint: 'Attesa corriere' },
   { stage: 'corriere', title: 'In consegna', hint: 'WhatsApp inviato' },
 ];
@@ -110,6 +111,18 @@ function orderTitle(order: ConfirmedOrder): string {
 }
 
 export function KitchenBoard() {
+  const [restaurantName, setRestaurantName] = useState('');
+  useEffect(() => {
+    fetchRestaurant()
+      .then((r) => {
+        applyBranding(r, `Cucina · ${r.name}`);
+        setRestaurantName(r.name);
+      })
+      .catch(() => {
+        // il nome del locale resta vuoto, la cucina funziona comunque
+      });
+  }, []);
+  const kitchenTitle = restaurantName ? `Cucina · ${restaurantName}` : 'Cucina';
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [orders, setOrders] = useState<ConfirmedOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -186,11 +199,11 @@ export function KitchenBoard() {
 
   useEffect(() => {
     const open = orders.filter((order) => order.stage !== 'consegnato').length;
-    document.title = open > 0 ? `(${open}) Cucina · Pizza da Omar` : 'Cucina · Pizza da Omar';
+    document.title = open > 0 ? `(${open}) ${kitchenTitle}` : kitchenTitle;
     return () => {
-      document.title = 'Pizza da Omar · Cucina';
+      document.title = kitchenTitle;
     };
-  }, [orders]);
+  }, [orders, kitchenTitle]);
 
   const handleLogin = async (event: FormEvent) => {
     event.preventDefault();
@@ -372,7 +385,7 @@ export function KitchenBoard() {
       <div className="kitchen-shell">
         <div className="kitchen-login-card">
           <ChefHat width={30} height={30} aria-hidden="true" />
-          <h1>Cucina · Pizza da Omar</h1>
+          <h1>{kitchenTitle}</h1>
           <p>Caricamento area cucina…</p>
         </div>
       </div>
@@ -398,7 +411,7 @@ export function KitchenBoard() {
       <div className="kitchen-shell">
         <form className="kitchen-login-card" onSubmit={handleLogin}>
           <ChefHat width={34} height={34} aria-hidden="true" />
-          <h1>Cucina · Pizza da Omar</h1>
+          <h1>{kitchenTitle}</h1>
           <p>Inserisci il PIN della cucina per vedere le comande.</p>
           <input
             className="input kitchen-pin-input"
@@ -431,7 +444,7 @@ export function KitchenBoard() {
             <ChefHat width={20} height={20} aria-hidden="true" />
           </span>
           <div>
-            <strong>Cucina · Pizza da Omar</strong>
+            <strong>{kitchenTitle}</strong>
             <span>
               {openCount} comande aperte · {formatClock(new Date(now).toISOString())}
             </span>

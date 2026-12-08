@@ -1,4 +1,5 @@
 import type { OptionGroup, RestaurantConfig } from '../types';
+import { NAMASTE_INDIA } from './namaste';
 
 const SAUCE_GROUP: OptionGroup = {
   id: 'salse',
@@ -68,6 +69,7 @@ const PIZZA_EXTRAS_GROUP: OptionGroup = {
 export const RESTAURANTS: Record<string, RestaurantConfig> = {
   'pizza-da-omar': {
     slug: 'pizza-da-omar',
+    orderPrefix: 'OMR',
     name: 'Pizza da Omar',
     subtitle:
       'Dal forno a pietra e dallo spiedo caldo di Via Michele Lessona: pizze classiche, pizza al tegamino torinese, kebab e tacos piastrati consegnati caldi a domicilio.',
@@ -91,6 +93,62 @@ export const RESTAURANTS: Record<string, RestaurantConfig> = {
       'Campidoglio / Cit Turin': 15,
       'Aeronautica / Collegno': 20,
       'Lucento': 17,
+    },
+    branding: {
+      documentTitle: 'Pizza da Omar · Via Michele Lessona 41/C, Torino | Pizza, Tegamino & Kebab a domicilio',
+      shortLocation: 'Via Michele Lessona 41/C · Torino (Parella)',
+      searchPlaceholder: 'Cerca pizza, kebab, tegamino…',
+      theme: {
+        googleFontsHref:
+          'https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap',
+        fontDisplay: '"Fraunces", Georgia, serif',
+        fontBody: '"Plus Jakarta Sans", system-ui, sans-serif',
+        canvas: '#fbf7f0',
+        subtle: '#f4ede2',
+        heroBg: '#18120e',
+        heroGlow: '#2d1c13',
+        accent: '#d93f1c',
+        accentHover: '#be3212',
+        accentSoft: '#fdece7',
+        accentBorder: '#f5bfb0',
+        accentShadow: 'rgba(217, 63, 28, 0.36)',
+        gold: '#d98a16',
+        goldSoft: '#fef5e4',
+        goldInk: '#855105',
+      },
+      hero: {
+        status: 'Forno a pietra e spiedo attivi · Consegna diretta',
+        title: 'Pizza fumante, tegamino torinese e kebab fatto a regola d’arte.',
+        lead: 'Dal forno a pietra e dallo spiedo caldo di Via Michele Lessona: pizze classiche, pizza al tegamino torinese, kebab e tacos piastrati consegnati caldi a domicilio.',
+        image: '/images/hero-feast.jpg',
+        imageAlt: 'Pizza margherita, piadina kebab, patatine e salse di Pizza da Omar',
+        captionTitle: 'Pizza da Omar · Via Michele Lessona 41/C',
+        captionSub: 'Preparato espresso e consegnato in borsa termica sigillata',
+        badge: 'Halal & Forno Tradizionale',
+        metrics: [
+          { icon: 'clock', label: 'Consegna rapida', value: '25 – 35 min', sub: 'Parella e Torino ovest' },
+          { icon: 'truck', label: 'Spedizione', value: 'Gratis da € 22', sub: 'Altrimenti solo € 2,00' },
+          { icon: 'flame', label: 'Specialità', value: 'Forno & Spiedo', sub: 'Impasto a doppia lievitazione' },
+        ],
+        primaryCta: 'Scegli i piatti dal menù',
+        secondaryCta: { label: 'Vedi i Menù Completi da € 10,50', categoryId: 'menu' },
+      },
+      emptyTray: {
+        title: 'Il vassoio aspetta il tuo pasto',
+        text: 'Scegli una pizza fumante, un tegamino torinese o una piadina kebab per comporre il tuo ordine a domicilio.',
+        cta: 'Scopri i menù completi',
+        categoryId: 'menu',
+      },
+      kitchen: { prepText: 'Pizze nel forno, kebab allo spiedo.', pickupPoint: 'Via Michele Lessona 41/C' },
+      footer: {
+        title: 'Pizza da Omar · Pizzeria, Tegamino, Kebab & Tacos',
+        line: 'Via Michele Lessona 41/C, 10145 Torino (Parella / Pozzo Strada) · Consegna rapida con corriere dedicato',
+      },
+      couriers: [
+        { firstName: 'Karim', vehicle: 'Scooter termico elettrico', dispatchNote: 'Ritiro al banco con borsa termica sigillata.' },
+        { firstName: 'Matteo', vehicle: 'Cargo bike termica', dispatchNote: 'Partenza diretta dal forno verso il citofono.' },
+        { firstName: 'Youssef', vehicle: 'Scooter 125 con bauletto caldo', dispatchNote: 'Consegna dedicata senza tappe intermedie.' },
+      ],
     },
     categories: [
       {
@@ -407,6 +465,7 @@ export const RESTAURANTS: Record<string, RestaurantConfig> = {
       },
     ],
   },
+  'namaste-india': NAMASTE_INDIA,
 };
 
 export const DEFAULT_RESTAURANT_SLUG = 'pizza-da-omar';

@@ -268,3 +268,15 @@ Nessun'altra modifica è necessaria: API, cucina e tracciamento sono condivisi. 
 - ETA basata su minuti per zona, non su traffico reale o posizione del corriere.
 - Invio WhatsApp reale subordinato a credenziali Meta/Twilio e, per messaggi business-initiated, a un template approvato.
 - Assegnazione corriere rotatoria di demo; nessuna integrazione con flotte o app rider.
+
+## Più locali sulla stessa base
+
+Ogni locale è un oggetto in `src/data/` (menù, colori, caratteri, testi, corrieri, prefisso ordini) registrato in `RESTAURANTS`.
+Ogni servizio Cloud Run serve un locale scelto con la variabile `RESTAURANT_SLUG`; in sviluppo si cambia locale con `?locale=<slug>`.
+
+| Locale | Slug | Servizio Cloud Run |
+| --- | --- | --- |
+| Pizza da Omar | `pizza-da-omar` (predefinito) | `pizza-da-omar` |
+| Namaste Ristorante Indiano | `namaste-india` | `namaste-india` |
+
+I dati di Namaste (menù, prezzi, orari, contatti) vengono da https://namasteindia.it.com/. Costi e zone di consegna sono valori di prova da confermare col locale. Le foto in `public/images/namaste/` sono generate, non del ristorante.

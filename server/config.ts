@@ -39,7 +39,7 @@ function env(name: string): string {
 export function getConfig(): AppConfig {
   const runningOnCloudRun = Boolean(env('K_SERVICE'));
   const defaultOrdersFile = runningOnCloudRun
-    ? '/tmp/orders.json'
+    ? `/tmp/orders-${getDefaultSlug()}.json`
     : path.resolve(process.cwd(), 'data', 'orders.json');
 
   return {
@@ -73,6 +73,12 @@ export function getConfig(): AppConfig {
   };
 }
 
+/** Locale servito da questa istanza: RESTAURANT_SLUG=namaste-india su Cloud Run. */
+export function getDefaultSlug(): string {
+  const fromEnv = env('RESTAURANT_SLUG');
+  return fromEnv && RESTAURANTS[fromEnv] ? fromEnv : DEFAULT_RESTAURANT_SLUG;
+}
+
 export function getRestaurant(slug?: string): RestaurantConfig {
-  return RESTAURANTS[slug || DEFAULT_RESTAURANT_SLUG] || RESTAURANTS[DEFAULT_RESTAURANT_SLUG];
+  return RESTAURANTS[slug || getDefaultSlug()] || RESTAURANTS[getDefaultSlug()];
 }

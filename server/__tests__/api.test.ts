@@ -356,3 +356,40 @@ describe('area cucina', () => {
     expect(resend.body.outcome.status).toBe('sent');
   });
 });
+
+describe('multi-locale', () => {
+  it('crea ordini Namaste con prefisso NMS, prezzi del suo menù e i suoi corrieri', async () => {
+    const res = await api<Record<string, unknown>>('/api/orders', {
+      method: 'POST',
+      body: JSON.stringify(
+        validPayload({
+          restaurantSlug: 'namaste-india',
+          zone: 'Pozzo Strada',
+          items: [
+            { itemId: 'butter-chicken', quantity: 1, selectedOptionIds: ['medio', 'garlic-nan'] },
+            { itemId: 'chicken-tikka-biryani', quantity: 1, selectedOptionIds: [] },
+          ],
+        })
+      ),
+    });
+    expect(res.status).toBe(201);
+    const order = res.body as { id: string; restaurantName: string; subtotal: number; courier: { firstName: string } };
+    expect(order.id).toBe('NMS-4101');
+    expect(order.restaurantName).toBe('Namaste');
+    expect(order.subtotal).toBe(17.5); // 8,00 + 2,50 naan + 7,00
+    expect(['Arjun', 'Luca', 'Ravi']).toContain(order.courier.firstName);
+  });
+
+  it('usa RESTAURANT_SLUG come locale predefinito di /api/restaurant', async () => {
+    process.env.RESTAURANT_SLUG = 'namaste-india';
+    try {
+      const res = await api<{ slug: string; branding: { couriers: unknown[] } }>('/api/restaurant');
+      expect(res.body.slug).toBe('namaste-india');
+      expect(res.body.branding.couriers.length).toBeGreaterThan(0);
+    } finally {
+      delete process.env.RESTAURANT_SLUG;
+    }
+    const omar = await api<{ slug: string }>('/api/restaurant');
+    expect(omar.body.slug).toBe('pizza-da-omar');
+  });
+});

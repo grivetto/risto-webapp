@@ -55,9 +55,13 @@ export function TrayAndCheckout({
   const [customerName, setCustomerName] = useState('');
   const [streetAddress, setStreetAddress] = useState('');
   const [doorbell, setDoorbell] = useState('');
-  const [zone, setZone] = useState(restaurant?.deliveryZones[0] || 'Parella / Via Lessona');
+  const [zone, setZone] = useState('');
   const [phone, setPhone] = useState('');
-  const [deliverySlot, setDeliverySlot] = useState('Subito (25/35 min)');
+  const asapSlot = restaurant
+    ? `Subito (${restaurant.prepWindowMinutes[0]}/${restaurant.prepWindowMinutes[1]} min)`
+    : 'Subito';
+  const [deliverySlotChoice, setDeliverySlot] = useState('');
+  const deliverySlot = deliverySlotChoice || asapSlot;
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('contanti');
   const [cashNote, setCashNote] = useState('');
 
@@ -137,11 +141,11 @@ export function TrayAndCheckout({
     setSubmitting(true);
     try {
       const payload: OrderCreatePayload = {
-        restaurantSlug: restaurant?.slug || 'pizza-da-omar',
+        restaurantSlug: restaurant?.slug || '',
         customerName: customerName.trim(),
         streetAddress: streetAddress.trim(),
         doorbell: doorbell.trim(),
-        zone: zone || restaurant?.deliveryZones[0] || 'Parella / Via Lessona',
+        zone: zone || restaurant?.deliveryZones[0] || '',
         phone: phone.trim(),
         deliverySlot,
         paymentMethod,
@@ -217,16 +221,14 @@ export function TrayAndCheckout({
               <div className="tray-empty__icon">
                 <ShoppingBag width={26} height={26} aria-hidden="true" />
               </div>
-              <h3>Il vassoio aspetta il tuo pasto</h3>
-              <p>
-                Scegli una pizza fumante, un tegamino torinese o una piadina kebab per comporre il tuo ordine a domicilio.
-              </p>
+              <h3>{restaurant?.branding.emptyTray.title}</h3>
+              <p>{restaurant?.branding.emptyTray.text}</p>
               <button
                 type="button"
                 className="btn btn--soft"
-                onClick={() => onFocusMenuCategory('menu')}
+                onClick={() => onFocusMenuCategory(restaurant?.branding.emptyTray.categoryId ?? 'tutte')}
               >
-                Scopri i menù completi
+                {restaurant?.branding.emptyTray.cta}
               </button>
             </div>
           ) : (
@@ -419,10 +421,10 @@ export function TrayAndCheckout({
                         id="cust-zone"
                         name="zone"
                         className="select"
-                        value={zone}
+                        value={zone || restaurant?.deliveryZones[0] || ''}
                         onChange={(e) => setZone(e.target.value)}
                       >
-                        {(restaurant?.deliveryZones || ['Parella / Via Lessona']).map((z) => (
+                        {(restaurant?.deliveryZones || []).map((z) => (
                           <option key={z} value={z}>
                             {z}
                           </option>
@@ -471,7 +473,7 @@ export function TrayAndCheckout({
                         value={deliverySlot}
                         onChange={(e) => setDeliverySlot(e.target.value)}
                       >
-                        <option value="Subito (25/35 min)">Subito (25/35 min)</option>
+                        <option value={asapSlot}>{asapSlot}</option>
                         <option value="Entro 45 min">Entro 45 min</option>
                         <option value="20:15 / 20:30">20:15 / 20:30</option>
                         <option value="21:00 / 21:15">21:00 / 21:15</option>

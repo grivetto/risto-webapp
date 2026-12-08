@@ -12,7 +12,7 @@ import { ORDER_STAGES } from '../src/types';
 import { computeEta } from './eta';
 import { normalizePhone } from './whatsapp';
 
-const COURIERS = [
+const COURIERS_FALLBACK = [
   {
     firstName: 'Karim',
     vehicle: 'Scooter termico elettrico',
@@ -184,8 +184,10 @@ export function createOrder(
   const deliveryFee = subtotal >= restaurant.freeDeliveryThreshold ? 0 : restaurant.deliveryFee;
   const total = round2(subtotal + deliveryFee);
 
+  const prefix = restaurant.orderPrefix || 'ORD';
+  const prefixRe = new RegExp(`^${prefix}-(\\d+)$`);
   const maxSeq = existing.reduce((max, order) => {
-    const match = /^OMR-(\d+)$/.exec(order.id);
+    const match = prefixRe.exec(order.id);
     return match ? Math.max(max, Number(match[1])) : max;
   }, 4100);
 
@@ -196,7 +198,7 @@ export function createOrder(
       : '';
   const statusLabel = cashNote ? `${PAYMENT_LABELS[paymentMethod]} (${cashNote})` : PAYMENT_LABELS[paymentMethod];
   return {
-    id: `OMR-${maxSeq + 1}`,
+    id: `${prefix}-${maxSeq + 1}`,
     trackingToken: crypto.randomBytes(18).toString('base64url'),
     restaurantSlug: restaurant.slug,
     restaurantName: restaurant.name,
@@ -211,7 +213,9 @@ export function createOrder(
     etaAt: null,
     dispatchMessage: null,
     whatsapp: [],
-    courier: COURIERS[existing.length % COURIERS.length],
+    courier: (restaurant.branding?.couriers?.length ? restaurant.branding.couriers : COURIERS_FALLBACK)[
+      existing.length % (restaurant.branding?.couriers?.length || COURIERS_FALLBACK.length)
+    ],
     customer: {
       name: customerName,
       streetAddress,

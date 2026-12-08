@@ -8,6 +8,7 @@ import {
   Search,
   ShoppingBag,
   Sparkles,
+  Star,
   Truck,
   UtensilsCrossed,
   X,
@@ -18,8 +19,9 @@ import { TrayAndCheckout } from './components/TrayAndCheckout';
 import { CourierConfirmation } from './components/CourierConfirmation';
 import { KitchenBoard } from './components/KitchenBoard';
 import { formatEuro } from './utils/format';
+import { applyBranding, fetchRestaurant } from './branding';
 
-const TRAY_STORAGE_KEY = 'pizza-da-omar-vassoio-v1';
+const METRIC_ICONS = { clock: Clock, truck: Truck, flame: Flame, star: Star };
 
 function readUrlState() {
   const params = new URLSearchParams(window.location.search);
@@ -29,7 +31,7 @@ function readUrlState() {
     q: params.get('q') || '',
     orderId: params.get('id') || '',
     orderToken: params.get('t') || '',
-    slug: params.get('locale') || 'pizza-da-omar',
+    slug: params.get('locale') || '',
   };
 }
 
@@ -42,7 +44,7 @@ function writeUrlState(next: {
   slug: string;
 }) {
   const params = new URLSearchParams();
-  if (next.slug && next.slug !== 'pizza-da-omar') params.set('locale', next.slug);
+  if (next.slug) params.set('locale', next.slug);
   if (next.view === 'ordine') {
     params.set('view', 'ordine');
     if (next.orderId) params.set('id', next.orderId);
@@ -76,7 +78,7 @@ function MenuApp() {
 
   const [trayItems, setTrayItems] = useState<TrayItem[]>(() => {
     try {
-      const saved = window.localStorage.getItem(TRAY_STORAGE_KEY);
+      const saved = window.localStorage.getItem(`vassoio-${initial.slug || 'default'}`);
       if (!saved) return [];
       return (JSON.parse(saved) as TrayItem[]).map((item) => ({
         ...item,
@@ -119,7 +121,7 @@ function MenuApp() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(TRAY_STORAGE_KEY, JSON.stringify(trayItems));
+      window.localStorage.setItem(`vassoio-${restaurantSlug || 'default'}`, JSON.stringify(trayItems));
     } catch {
       // Ignore storage quota restrictions
     }
@@ -129,9 +131,8 @@ function MenuApp() {
     setMenuState('loading');
     setMenuError('');
     try {
-      const res = await fetch(`/api/restaurant?slug=${encodeURIComponent(restaurantSlug)}`);
-      if (!res.ok) throw new Error('Errore server');
-      const data = (await res.json()) as RestaurantConfig;
+      const data = await fetchRestaurant(restaurantSlug);
+      applyBranding(data);
       setRestaurant(data);
       setMenuState('full');
     } catch {
@@ -269,6 +270,7 @@ function MenuApp() {
   };
 
   const trayCount = trayItems.reduce((acc, i) => acc + i.quantity, 0);
+  const hero = restaurant?.branding.hero;
   const trayTotal = trayItems.reduce((acc, i) => acc + i.unitPrice * i.quantity, 0);
 
   return (
@@ -281,7 +283,7 @@ function MenuApp() {
         <div className="container topbar__inner">
           <div className="brand-group">
             <a
-              href="?locale=pizza-da-omar"
+              href="./"
               className="brand-link"
               onClick={(e) => {
                 e.preventDefault();
@@ -292,10 +294,10 @@ function MenuApp() {
                 <UtensilsCrossed width={20} height={20} />
               </span>
               <span>
-                <span className="brand-text__name">{restaurant?.name || 'Pizza da Omar'}</span>
+                <span className="brand-text__name">{restaurant?.name || ' '}</span>
                 <span className="brand-text__meta">
                   <MapPin width={12} height={12} aria-hidden="true" />
-                  <span>Via Michele Lessona 41/C · Torino (Parella)</span>
+                  <span>{restaurant?.branding.shortLocation}</span>
                 </span>
               </span>
             </a>
@@ -328,84 +330,62 @@ function MenuApp() {
         </div>
       </header>
 
-      {view === 'menu' && (
+      {view === 'menu' && hero && (
         <>
-          <section className="hero-band" aria-label="Presentazione Pizza da Omar">
+          <section className="hero-band" aria-label={`Presentazione ${restaurant?.name}`}>
             <div className="container hero-grid">
               <div className="hero-copy">
                 <div className="hero-status">
                   <span className="hero-status__dot" aria-hidden="true" />
-                  <span>Forno a pietra e spiedo attivi · Consegna diretta</span>
+                  <span>{hero.status}</span>
                 </div>
 
-                <h1>Pizza fumante, tegamino torinese e kebab fatto a regola d’arte.</h1>
-                <p className="hero-copy__lead">
-                  {restaurant?.subtitle ||
-                    'Dal forno di Via Michele Lessona 41/C a casa tua: componi il vassoio con le tue salse preferite, paga in un attimo e segui il corriere.'}
-                </p>
+                <h1>{hero.title}</h1>
+                <p className="hero-copy__lead">{hero.lead}</p>
 
                 <div className="hero-metrics">
-                  <div className="hero-metric">
-                    <div className="hero-metric__label">
-                      <Clock width={14} height={14} aria-hidden="true" />
-                      <span>Consegna rapida</span>
-                    </div>
-                    <div className="hero-metric__value">25 – 35 min</div>
-                    <div className="hero-metric__sub">Parella e Torino ovest</div>
-                  </div>
-
-                  <div className="hero-metric">
-                    <div className="hero-metric__label">
-                      <Truck width={14} height={14} aria-hidden="true" />
-                      <span>Spedizione</span>
-                    </div>
-                    <div className="hero-metric__value">Gratis da € 22</div>
-                    <div className="hero-metric__sub">Altrimenti solo € 2,00</div>
-                  </div>
-
-                  <div className="hero-metric">
-                    <div className="hero-metric__label">
-                      <Flame width={14} height={14} aria-hidden="true" />
-                      <span>Specialità</span>
-                    </div>
-                    <div className="hero-metric__value">Forno &amp; Spiedo</div>
-                    <div className="hero-metric__sub">Impasto a doppia lievitazione</div>
-                  </div>
+                  {hero.metrics.map((m) => {
+                    const Icon = METRIC_ICONS[m.icon];
+                    return (
+                      <div key={m.label} className="hero-metric">
+                        <div className="hero-metric__label">
+                          <Icon width={14} height={14} aria-hidden="true" />
+                          <span>{m.label}</span>
+                        </div>
+                        <div className="hero-metric__value">{m.value}</div>
+                        <div className="hero-metric__sub">{m.sub}</div>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 <div className="hero-actions">
                   <a href="#menu-catalogo" className="hero-cta">
-                    <span>Scegli i piatti dal menù</span>
+                    <span>{hero.primaryCta}</span>
                     <ArrowDown width={17} height={17} aria-hidden="true" />
                   </a>
                   <button
                     type="button"
                     className="hero-secondary-link"
                     onClick={() => {
-                      setActiveCategory('menu');
+                      setActiveCategory(hero.secondaryCta.categoryId);
                       document.getElementById('menu-catalogo')?.scrollIntoView({ behavior: 'smooth' });
                     }}
                   >
                     <Sparkles width={16} height={16} aria-hidden="true" />
-                    <span>Vedi i Menù Completi da € 10,50</span>
+                    <span>{hero.secondaryCta.label}</span>
                   </button>
                 </div>
               </div>
 
               <div className="hero-ShowcaseFrame">
-                <img
-                  src="/images/hero-feast.jpg"
-                  alt="Pizza margherita cotta a legna, piadina kebab grigliata, patatine dorate e salse artigianali da Pizza da Omar"
-                  width={1280}
-                  height={800}
-                  fetchPriority="high"
-                />
+                <img src={hero.image} alt={hero.imageAlt} width={1280} height={800} fetchPriority="high" />
                 <div className="hero-photo-caption">
                   <div>
-                    <strong>Pizza da Omar · Via Michele Lessona 41/C</strong>
-                    <span>Preparato espresso e consegnato in borsa termica sigillata</span>
+                    <strong>{hero.captionTitle}</strong>
+                    <span>{hero.captionSub}</span>
                   </div>
-                  <span className="hero-badge-gold">Halal &amp; Forno Tradizionale</span>
+                  <span className="hero-badge-gold">{hero.badge}</span>
                 </div>
               </div>
             </div>
@@ -448,7 +428,7 @@ function MenuApp() {
                   className="search-box__input"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cerca pizza, kebab, tegamino…"
+                  placeholder={restaurant?.branding.searchPlaceholder ?? 'Cerca un piatto…'}
                   aria-label="Cerca un piatto o ingrediente"
                 />
                 {searchQuery && (
@@ -501,6 +481,7 @@ function MenuApp() {
             </div>
           ) : (
             <CourierConfirmation
+              restaurant={restaurant}
               order={confirmedOrder}
               trackingToken={activeOrderToken}
               loading={orderLoading}
@@ -534,14 +515,12 @@ function MenuApp() {
       <footer className="app-footer">
         <div className="container app-footer__inner">
           <div>
-            <strong>Pizza da Omar · Pizzeria, Tegamino, Kebab &amp; Tacos</strong>
-            <div style={{ marginTop: '4px' }}>
-              Via Michele Lessona 41/C, 10145 Torino (Parella / Pozzo Strada) · Consegna rapida con corriere dedicato
-            </div>
+            <strong>{restaurant?.branding.footer.title}</strong>
+            <div style={{ marginTop: '4px' }}>{restaurant?.branding.footer.line}</div>
           </div>
           <div>
-            Piattaforma web modulare di ordinazione diretta · Primo locale di test ·{' '}
-            <a href="/cucina">Area cucina</a>
+            Piattaforma web modulare di ordinazione diretta ·{' '}
+            <a href={restaurantSlug ? `/cucina?locale=${restaurantSlug}` : '/cucina'}>Area cucina</a>
           </div>
         </div>
       </footer>
