@@ -311,6 +311,7 @@ gitGraph
 | `main` | Scheletro dell'app con il locale demo | — |
 | `pizza-da-omar` | 🍕 Pizza da Omar, Torino: **locale pilota** con cui è stata sviluppata l'app | `pizza-da-omar` |
 | `namaste-india` | 🍛 Namaste Ristorante Indiano, Torino: primo cliente successivo | `namaste-india` |
+| `campanella-pizza-kebab` | 🥙 Pizza Kebab Campanella, Torino (Piazza Campanella 15/B): 39 pizze in 3 formati, kebab, tacos | `campanella-pizza-kebab` |
 
 ### La regola
 
